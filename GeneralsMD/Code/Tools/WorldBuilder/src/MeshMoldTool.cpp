@@ -261,12 +261,25 @@ void MeshMoldTool::applyMesh(CWorldBuilderDoc *pDoc)
 						Vector3 vLoc(X, Y, 10000);
 						vLoc.Rotate_Z(-MeshMoldOptions::getAngle()*PI/180.0f);
 
-						LineSegClass ray(vLoc, Vector3(vLoc.X, vLoc.Y, -10000));
+						// TheSuperHackers @bugfix Nemellud 22/11/2026 MeshMoldTool: a ray that runs exactly
+						// through an edge or vertex shared by two triangles can miss both, which left the
+						// cell at its old height. Measured with a 24x24 grid mold at scale 3: 16 of 517
+						// cells inside the mold stayed untouched, four of them in a row where the tool
+						// sat on a mesh grid line. A miss is retried a hair to each side; the nudge is far
+						// smaller than a triangle, so only the mold's outermost sliver can gain a cell.
+						static const Real nudge[5][2] = { {0,0}, {0.01f,0.013f}, {-0.01f,0.013f}, {0.01f,-0.013f}, {-0.01f,-0.013f} };
 						CastResultStruct castResult;
-						castResult.ComputeContactPoint = true;
-						RayCollisionTestClass rayCollide(ray, &castResult) ;
-						rayCollide.CollisionType = 0xFFFFFFFF;
-						if (pMesh->Cast_Ray(rayCollide)) {
+						Bool hit = false;
+						for (Int attempt=0; attempt<5 && !hit; attempt++) {
+							Vector3 from(vLoc.X+nudge[attempt][0], vLoc.Y+nudge[attempt][1], 10000);
+							LineSegClass ray(from, Vector3(from.X, from.Y, -10000));
+							castResult.Reset();
+							castResult.ComputeContactPoint = true;
+							RayCollisionTestClass rayCollide(ray, &castResult) ;
+							rayCollide.CollisionType = 0xFFFFFFFF;
+							hit = pMesh->Cast_Ray(rayCollide);
+						}
+						if (hit) {
 							// get the point of intersection according to W3D
 							Vector3 intersection = castResult.ContactPoint;
 							intersection.Z *= MeshMoldOptions::getScale();
