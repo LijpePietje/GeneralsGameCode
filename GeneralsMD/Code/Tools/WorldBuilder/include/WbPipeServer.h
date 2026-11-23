@@ -421,6 +421,10 @@ struct WbPlantGroveReq {
 // triggers, height_set, Painter actions) change the map without an Undoable, and only an Undoable
 // marks the document modified - so "save changes?" and the autosave never knew about that work.
 #define WM_WB_MARK_MODIFIED     (WM_USER + 223)  // sync: mark the map changed (modified flag + autosave)
+// TheSuperHackers @feature Nemellud 23/11/2026 EmbeddedMode: cliff texture adjustment from the API.
+// A terrain texture is laid on from above, so on a steep face it stretches into streaks. The Fill
+// tool's "adjust cliff textures" option fixes that, but only for a mouse click.
+#define WM_WB_CLIFF_ADJUST      (WM_USER + 224)  // sync: wParam=x, lParam=y cell; returns cells now mapped, -1 no map/bad cell, -2 nothing adjusted
 
 // Shared data structures for Tier I (written by pipe thread, read by main thread via SendMessage)
 struct WbHeightRect {

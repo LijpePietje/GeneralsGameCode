@@ -150,6 +150,7 @@ public: // Editing methods.
 	void dbgVerifyAfterUndo(); ///< Verifies the structures are still consistent.
 	Bool doCliffAdjustment(Int xIndex, Int yIndex);
 	Bool removeCliffMapping();
+	Int countCliffMappedCells() const; ///< cells whose texture has a cliff adjustment
 
 	Int getNumBoundaries() const ;
 	void getBoundary(Int ndx, ICoord2D* border) const;

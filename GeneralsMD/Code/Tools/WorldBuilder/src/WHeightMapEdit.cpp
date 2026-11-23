@@ -2580,6 +2580,17 @@ Bool WorldHeightMapEdit::removeCliffMapping()
 	return(true);
 }
 
+// TheSuperHackers @feature Nemellud 23/11/2026 EmbeddedMode: how many cells carry a cliff adjustment,
+// so a caller of the cliff_adjust pipe command can see that it did something.
+Int WorldHeightMapEdit::countCliffMappedCells() const
+{
+	Int n = 0;
+	for (Int ndx = 0; ndx < m_dataSize; ndx++) {
+		if (m_cliffInfoNdxes[ndx] != 0) n++;
+	}
+	return n;
+}
+
 
 Bool WorldHeightMapEdit::adjustForTiling( TCliffInfo &cliffInfo, Real textureWidth)
 {

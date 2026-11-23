@@ -156,6 +156,7 @@ BEGIN_MESSAGE_MAP(CMainFrame, CFrameWnd)
 	ON_MESSAGE(WM_WB_GET_TRIGGERS,    OnWbGetTriggers)
 	ON_MESSAGE(WM_WB_GET_SEL_TRIGGER, OnWbGetSelTrigger)
 	ON_MESSAGE(WM_WB_MARK_MODIFIED,   OnWbMarkModified)
+	ON_MESSAGE(WM_WB_CLIFF_ADJUST,    OnWbCliffAdjust)
 	ON_MESSAGE(WM_WB_GET_TEAMS,       OnWbGetTeams)
 	ON_MESSAGE(WM_WB_GET_SELECTED,    OnWbGetSelected)
 	ON_MESSAGE(WM_WB_SF_CREATE_PIPE,   OnWbSfCreatePipe)
@@ -1866,6 +1867,33 @@ LRESULT CMainFrame::OnWbMarkModified(WPARAM, LPARAM)
 	pDoc->SetModifiedFlag(TRUE);
 	pDoc->setNeedAutoSave();
 	return 1;
+}
+
+// TheSuperHackers @feature Nemellud 23/11/2026 EmbeddedMode: cliff texture adjustment seeded at a cell.
+// Exactly what FloodFillTool does when its "adjust cliff textures" box is ticked: the adjustment
+// floods every connected cell of the seed's texture class, so one seed per textured region
+// suffices, and it goes in as one undoable step.
+LRESULT CMainFrame::OnWbCliffAdjust(WPARAM wParam, LPARAM lParam)
+{
+	CWorldBuilderDoc* pDoc = (CWorldBuilderDoc*)GetActiveDocument();
+	if (!pDoc || !pDoc->GetHeightMap()) return -1;
+	const Int x = (Int)wParam, y = (Int)lParam;
+	WorldHeightMapEdit* pMap = pDoc->GetHeightMap();
+	if (x < 0 || y < 0 || x >= pMap->getXExtent() || y >= pMap->getYExtent()) return -1;
+
+	WorldHeightMapEdit* htMapEditCopy = pMap->duplicate();
+	LRESULT result = -2;
+	if (htMapEditCopy->doCliffAdjustment(x, y)) {
+		htMapEditCopy->optimizeTiles();
+		IRegion2D partialRange = {0,0,0,0};
+		pDoc->updateHeightMap(htMapEditCopy, false, partialRange);
+		WBDocUndoable* pUndo = new WBDocUndoable(pDoc, htMapEditCopy);
+		pDoc->AddAndDoUndoable(pUndo);
+		REF_PTR_RELEASE(pUndo);
+		result = htMapEditCopy->countCliffMappedCells();
+	}
+	REF_PTR_RELEASE(htMapEditCopy);
+	return result;
 }
 
 // TheSuperHackers @feature Nemellud 25/05/2026 EmbeddedMode: return all polygon triggers as JSON for pipe

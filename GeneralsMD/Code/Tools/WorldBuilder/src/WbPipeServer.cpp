@@ -539,6 +539,22 @@ bool WbPipeServer::DispatchCommand(const char* json, HWND hwnd,
 		writeSaveResult(responseBuf, responseBufLen, r);
 		return (r == WB_SAVE_OK);
 	}
+	// TheSuperHackers @feature Nemellud 23/11/2026 EmbeddedMode: see WM_WB_CLIFF_ADJUST
+	if (strcmp(cmd, "map_cliff_adjust") == 0) {
+		int x = -1, y = -1;
+		if (!JsonGetInt(json, "x", &x) || !JsonGetInt(json, "y", &y)) {
+			_snprintf(responseBuf, responseBufLen, "{\"ok\":false,\"error\":\"need x and y (grid cell, border included)\"}");
+			return false;
+		}
+		LRESULT r = SendMessage(hwnd, WM_WB_CLIFF_ADJUST, (WPARAM)x, (LPARAM)y);
+		if (r == -1)
+			_snprintf(responseBuf, responseBufLen, "{\"ok\":false,\"error\":\"no map, or the cell is outside it\"}");
+		else if (r == -2)
+			_snprintf(responseBuf, responseBufLen, "{\"ok\":true,\"adjusted\":false}");
+		else
+			_snprintf(responseBuf, responseBufLen, "{\"ok\":true,\"adjusted\":true,\"cliffCells\":%d}", (int)r);
+		return (r != -1);
+	}
 	// TheSuperHackers @bugfix Nemellud 25/10/2026 EmbeddedMode: see WM_WB_MARK_MODIFIED
 	if (strcmp(cmd, "mark_modified") == 0) {
 		LRESULT r = SendMessage(hwnd, WM_WB_MARK_MODIFIED, 0, 0);
