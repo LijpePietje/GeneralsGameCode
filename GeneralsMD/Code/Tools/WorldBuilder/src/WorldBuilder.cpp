@@ -42,6 +42,7 @@
 #include "Common/Debug.h"
 #include "Common/StackDump.h"
 #include "Common/GameMemory.h"
+#include "Common/CriticalSection.h"
 #include "Common/Science.h"
 #include "Common/ThingFactory.h"
 #include "Common/INI.h"
@@ -279,6 +280,25 @@ BOOL CWorldBuilderApp::InitInstance()
 
 	// initialization
 	SetUnhandledExceptionFilter(UnHandledExceptionFilter);
+
+	// TheSuperHackers @bugfix Nemellud 04/12/2026 EmbeddedMode: make the memory manager thread safe.
+	// The game's allocators lock only when these pointers are set (CriticalSection.h: "silently
+	// non-threadsafe for WB"). The game sets them in WinMain; WorldBuilder never did, which was
+	// fine while it had one thread. The pipe server thread (WbPipeServer.cpp) allocates with new
+	// while the main thread allocates and frees map objects, so the unguarded allocator now and
+	// then handed out one block twice. That garbled a place_road request into a TwoLane road at
+	// (0,0), whose delete[] then freed memory still in use, and the next save crashed on the
+	// broken object properties. Same setup as WinMain, before the memory manager starts.
+	static CriticalSection s_critSecAsciiString;
+	static CriticalSection s_critSecUnicodeString;
+	static CriticalSection s_critSecDma;
+	static CriticalSection s_critSecMemoryPool;
+	static CriticalSection s_critSecDebugLog;
+	TheAsciiStringCriticalSection = &s_critSecAsciiString;
+	TheUnicodeStringCriticalSection = &s_critSecUnicodeString;
+	TheDmaCriticalSection = &s_critSecDma;
+	TheMemoryPoolCriticalSection = &s_critSecMemoryPool;
+	TheDebugLogCriticalSection = &s_critSecDebugLog;
 
 	// initialize the memory manager early
 	initMemoryManager();
@@ -729,6 +749,14 @@ int CWorldBuilderApp::ExitInstance()
 		TheMemoryPoolFactory->debugMemoryReport(REPORT_POOLINFO | REPORT_POOL_OVERFLOW | REPORT_SIMPLE_LEAKS, 0, 0);
 	#endif
 	shutdownMemoryManager();
+
+	// TheSuperHackers @bugfix Nemellud 04/12/2026 EmbeddedMode: the critical sections set up in
+	// InitInstance are statics that die at program exit; unhook them first, as WinMain does.
+	TheAsciiStringCriticalSection = nullptr;
+	TheUnicodeStringCriticalSection = nullptr;
+	TheDmaCriticalSection = nullptr;
+	TheMemoryPoolCriticalSection = nullptr;
+	TheDebugLogCriticalSection = nullptr;
 
 	return CWinApp::ExitInstance();
 }
