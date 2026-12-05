@@ -53,6 +53,8 @@ WbFloodfillAtReq g_wbFloodfillAtReq = {0,0,-1,0};
 WbHeightBlitReq g_wbHeightBlitReq = {0,0,0,0,1,1,nullptr};
 // TheSuperHackers @feature Nemellud 17/07/2026 EmbeddedMode: texture blit shared request
 WbTextureBlitReq g_wbTextureBlitReq = {0,0,0,0,1,1,0,nullptr};
+// TheSuperHackers @feature Nemellud 05/12/2026 EmbeddedMode: impassable blit shared request
+WbImpassableBlitReq g_wbImpassableBlitReq = {0,0,0,0,1,1,nullptr};
 extern int   g_wbScreenQuerySx;
 extern int   g_wbScreenQuerySy;
 
@@ -1144,6 +1146,48 @@ bool WbPipeServer::DispatchCommand(const char* json, HWND hwnd,
 		int written = (int)SendMessage(hwnd, WM_WB_TEXTURE_BLIT, 0, 0);
 		g_wbTextureBlitReq.data = nullptr;
 		delete[] buf;
+		_snprintf(responseBuf, responseBufLen, "{\"ok\":true,\"cells\":%d}", written);
+		return true;
+	}
+
+	// TheSuperHackers @feature Nemellud 05/12/2026 EmbeddedMode: mark cells impassable via pipe, in row bands
+	if (strcmp(cmd, "map_impassable_blit") == 0) {
+		int ival;
+		g_wbImpassableBlitReq = {0,0,0,0,1,1,nullptr};
+		if (JsonGetInt(json, "x",      &ival)) g_wbImpassableBlitReq.x      = ival;
+		if (JsonGetInt(json, "y",      &ival)) g_wbImpassableBlitReq.y      = ival;
+		if (JsonGetInt(json, "w",      &ival)) g_wbImpassableBlitReq.w      = ival;
+		if (JsonGetInt(json, "h",      &ival)) g_wbImpassableBlitReq.h      = ival;
+		if (JsonGetInt(json, "first",  &ival)) g_wbImpassableBlitReq.first  = ival;
+		if (JsonGetInt(json, "commit", &ival)) g_wbImpassableBlitReq.commit = ival;
+
+		int expect = g_wbImpassableBlitReq.w * g_wbImpassableBlitReq.h;
+		if (expect <= 0 || expect > 1024 * 1024) {
+			_snprintf(responseBuf, responseBufLen, "{\"ok\":false,\"error\":\"bad dimensions\"}");
+			return true;
+		}
+		const char* p = strstr(json, "\"data\"");
+		if (p) { p += 6; while (*p == ' ' || *p == ':') p++; if (*p == '"') p++; else p = nullptr; }
+		if (!p) {
+			_snprintf(responseBuf, responseBufLen, "{\"ok\":false,\"error\":\"missing data\"}");
+			return true;
+		}
+		unsigned char* buf = new unsigned char[expect];
+		int decoded = Base64Decode(p, buf, expect);
+		if (decoded != expect) {
+			delete[] buf;
+			_snprintf(responseBuf, responseBufLen,
+			          "{\"ok\":false,\"error\":\"data length %d != w*h %d\"}", decoded, expect);
+			return true;
+		}
+		g_wbImpassableBlitReq.data = buf;
+		int written = (int)SendMessage(hwnd, WM_WB_IMPASSABLE_BLIT, 0, 0);
+		g_wbImpassableBlitReq.data = nullptr;
+		delete[] buf;
+		if (written < 0) {
+			_snprintf(responseBuf, responseBufLen, "{\"ok\":false,\"error\":\"no map open\"}");
+			return true;
+		}
 		_snprintf(responseBuf, responseBufLen, "{\"ok\":true,\"cells\":%d}", written);
 		return true;
 	}

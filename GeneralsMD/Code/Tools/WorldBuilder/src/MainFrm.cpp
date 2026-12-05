@@ -164,6 +164,7 @@ BEGIN_MESSAGE_MAP(CMainFrame, CFrameWnd)
 	ON_MESSAGE(WM_WB_MAP_HEIGHT_SET,   OnWbMapHeightSet)
 	ON_MESSAGE(WM_WB_HEIGHT_BLIT,      OnWbHeightBlit)
 	ON_MESSAGE(WM_WB_TEXTURE_BLIT,     OnWbTextureBlit)
+	ON_MESSAGE(WM_WB_IMPASSABLE_BLIT,  OnWbImpassableBlit)
 	ON_MESSAGE(WM_WB_PLACE_WAYPOINT,   OnWbPlaceWaypoint)
 	ON_MESSAGE(WM_WB_LINK_WAYPOINTS,   OnWbLinkWaypoints)
 	ON_MESSAGE(WM_WB_UNLINK_WAYPOINTS, OnWbUnlinkWaypoints)
@@ -2540,6 +2541,54 @@ LRESULT CMainFrame::OnWbTextureBlit(WPARAM, LPARAM)
 		REF_PTR_RELEASE(pUndo);
 		REF_PTR_RELEASE(s_wbTexBlitCopy);
 		s_wbTexBlitCopy = nullptr;
+	}
+	return written;
+}
+
+// TheSuperHackers @feature Nemellud 05/12/2026 EmbeddedMode: mark cells impassable via pipe.
+// Same band protocol as the texture blit: bands go into a pending copy, the commit band applies it as
+// one WBDocUndoable. setCliff is what the texture tool's "impassable" painting calls (TileTool).
+// A later height change recomputes the mark of the cells it touches, so mark after the last height edit.
+extern WbImpassableBlitReq g_wbImpassableBlitReq;
+static WorldHeightMapEdit* s_wbImpBlitCopy = nullptr;
+
+LRESULT CMainFrame::OnWbImpassableBlit(WPARAM, LPARAM)
+{
+	CWorldBuilderDoc* pDoc = (CWorldBuilderDoc*)GetActiveDocument();
+	if (!pDoc || !pDoc->GetHeightMap() || !g_wbImpassableBlitReq.data) return -1;
+	const WbImpassableBlitReq& r = g_wbImpassableBlitReq;
+
+	if (r.first && s_wbImpBlitCopy) {
+		REF_PTR_RELEASE(s_wbImpBlitCopy);
+		s_wbImpBlitCopy = nullptr;
+	}
+	if (s_wbImpBlitCopy == nullptr)
+		s_wbImpBlitCopy = pDoc->GetHeightMap()->duplicate();
+
+	int mapW = s_wbImpBlitCopy->getXExtent();
+	int mapH = s_wbImpBlitCopy->getYExtent();
+	int written = 0;
+	for (int j = 0; j < r.h; j++) {
+		int my = r.y + j;
+		if (my < 0 || my >= mapH) continue;
+		for (int i = 0; i < r.w; i++) {
+			int mx = r.x + i;
+			if (mx < 0 || mx >= mapW) continue;
+			unsigned char v = r.data[j * r.w + i];
+			if (v == 255) continue;
+			s_wbImpBlitCopy->setCliff(mx, my, v != 0);
+			written++;
+		}
+	}
+
+	if (r.commit) {
+		IRegion2D range = {0, 0, 0, 0};
+		pDoc->updateHeightMap(s_wbImpBlitCopy, false, range);
+		WBDocUndoable* pUndo = new WBDocUndoable(pDoc, s_wbImpBlitCopy);
+		pDoc->AddAndDoUndoable(pUndo);
+		REF_PTR_RELEASE(pUndo);
+		REF_PTR_RELEASE(s_wbImpBlitCopy);
+		s_wbImpBlitCopy = nullptr;
 	}
 	return written;
 }

@@ -173,6 +173,10 @@ enum { WB_SAVE_FAILED = 0, WB_SAVE_OK = 1, WB_SAVE_UNTITLED = 2, WB_SAVE_READ_ON
 #define WM_WB_HEIGHT_BLIT    (WM_USER + 206)   // sync: write height band into pending copy; reads g_wbHeightBlitReq
 // TheSuperHackers @feature Nemellud 17/07/2026 EmbeddedMode: blit texture-class field via pipe (chunked row bands)
 #define WM_WB_TEXTURE_BLIT   (WM_USER + 207)   // sync: write texture band into pending copy; reads g_wbTextureBlitReq
+// TheSuperHackers @feature Nemellud 05/12/2026 EmbeddedMode: mark cells impassable from the API, as the
+// texture tool's "impassable" painting does. The game reads that per-cell mark for walking, landing and
+// building, so ground marked this way stays closed when the buildings on it are destroyed.
+#define WM_WB_IMPASSABLE_BLIT (WM_USER + 226)  // sync: write impassable band into pending copy; reads g_wbImpassableBlitReq
 // TheSuperHackers @feature Nemellud 01/08/2026 MapINI: re-read the open map's map.ini
 #define WM_WB_RELOAD_MAP_INI (WM_USER + 208)   // sync: reapply map.ini next to the open map; wParam=bufLen, lParam=buf
 // TheSuperHackers @feature Nemellud 03/08/2026 ShapeFillTool: read one drawn line's points
@@ -263,6 +267,16 @@ struct WbTextureBlitReq {
 	const unsigned char* data;
 };
 extern WbTextureBlitReq g_wbTextureBlitReq;
+
+// TheSuperHackers @feature Nemellud 05/12/2026 EmbeddedMode: impassable blit, same band protocol as the
+// texture blit. Byte 0 = passable, 1 = impassable, 255 = leave the cell as it is.
+struct WbImpassableBlitReq {
+	int x, y, w, h;
+	int first;
+	int commit;
+	const unsigned char* data;
+};
+extern WbImpassableBlitReq g_wbImpassableBlitReq;
 
 struct WbNewMapReq {
 	int x, y, border, height;
