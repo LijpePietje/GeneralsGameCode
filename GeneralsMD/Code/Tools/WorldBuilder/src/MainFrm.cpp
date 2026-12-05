@@ -157,6 +157,7 @@ BEGIN_MESSAGE_MAP(CMainFrame, CFrameWnd)
 	ON_MESSAGE(WM_WB_GET_SEL_TRIGGER, OnWbGetSelTrigger)
 	ON_MESSAGE(WM_WB_MARK_MODIFIED,   OnWbMarkModified)
 	ON_MESSAGE(WM_WB_CLIFF_ADJUST,    OnWbCliffAdjust)
+	ON_MESSAGE(WM_WB_EDITOR_WARNINGS, OnWbEditorWarnings)
 	ON_MESSAGE(WM_WB_GET_TEAMS,       OnWbGetTeams)
 	ON_MESSAGE(WM_WB_GET_SELECTED,    OnWbGetSelected)
 	ON_MESSAGE(WM_WB_SF_CREATE_PIPE,   OnWbSfCreatePipe)
@@ -1894,6 +1895,31 @@ LRESULT CMainFrame::OnWbCliffAdjust(WPARAM wParam, LPARAM lParam)
 	}
 	REF_PTR_RELEASE(htMapEditCopy);
 	return result;
+}
+
+// TheSuperHackers @feature Nemellud 05/12/2026 EmbeddedMode: the overflow flags and list counts of the
+// open map, see WM_WB_EDITOR_WARNINGS. Reads only: clearing stays with the view's mouse click.
+LRESULT CMainFrame::OnWbEditorWarnings(WPARAM, LPARAM lParam)
+{
+	WbWarningsReq* req = (WbWarningsReq*)lParam;
+	if (!req) return 0;
+	CWorldBuilderDoc* pDoc = (CWorldBuilderDoc*)GetActiveDocument();
+	WorldHeightMapEdit* pMap = pDoc ? pDoc->GetHeightMap() : nullptr;
+	if (!pMap) {
+		_snprintf(req->json, sizeof(req->json), "{\"ok\":true,\"map\":false}");
+	} else {
+		_snprintf(req->json, sizeof(req->json),
+			"{\"ok\":true,\"map\":true,\"tooManyTextures\":%s,"
+			"\"blendTiles\":{\"used\":%d,\"max\":%d,\"overflowed\":%s},"
+			"\"cliffTiles\":{\"used\":%d,\"max\":%d,\"overflowed\":%s}}",
+			pMap->tooManyTextures() ? "true" : "false",
+			pMap->getNumBlendedTiles(), NUM_BLEND_TILES, pMap->tooManyBlendTiles() ? "true" : "false",
+			pMap->getNumCliffInfo(), NUM_CLIFF_INFO, pMap->tooManyCliffInfo() ? "true" : "false");
+	}
+	req->json[sizeof(req->json) - 1] = '\0';
+	SetEvent(req->done);
+	WbWarningsReqRelease(req);
+	return 0;
 }
 
 // TheSuperHackers @feature Nemellud 25/05/2026 EmbeddedMode: return all polygon triggers as JSON for pipe

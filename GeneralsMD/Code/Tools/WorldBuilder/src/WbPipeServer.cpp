@@ -561,6 +561,27 @@ bool WbPipeServer::DispatchCommand(const char* json, HWND hwnd,
 		_snprintf(responseBuf, responseBufLen, r ? "{\"ok\":true}" : "{\"ok\":false,\"error\":\"no map\"}");
 		return (r != 0);
 	}
+	// TheSuperHackers @feature Nemellud 05/12/2026 EmbeddedMode: see WM_WB_EDITOR_WARNINGS. Only reads:
+	// the flags stay set, so the user still gets the editor's own message on their next click.
+	if (strcmp(cmd, "editor_warnings") == 0) {
+		WbWarningsReq* req = new WbWarningsReq;
+		req->refs = 2;
+		req->done = CreateEvent(nullptr, TRUE, FALSE, nullptr);
+		req->json[0] = '\0';
+		if (!req->done || !PostMessage(hwnd, WM_WB_EDITOR_WARNINGS, 0, (LPARAM)req)) {
+			if (req->done) CloseHandle(req->done);
+			delete req;
+			_snprintf(responseBuf, responseBufLen, "{\"ok\":false,\"error\":\"could not ask the editor\"}");
+			return false;
+		}
+		bool answered = (WaitForSingleObject(req->done, 5000) == WAIT_OBJECT_0);
+		if (answered)
+			_snprintf(responseBuf, responseBufLen, "%s", req->json);
+		else
+			_snprintf(responseBuf, responseBufLen, "{\"ok\":false,\"error\":\"the editor is busy and did not answer within 5 s\"}");
+		WbWarningsReqRelease(req);
+		return answered;
+	}
 	// TheSuperHackers @feature Nemellud 10/06/2026 EmbeddedMode: save to explicit path (no dialog)
 	if (strcmp(cmd, "save_to") == 0) {
 		char path[MAX_PATH] = "";

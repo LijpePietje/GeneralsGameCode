@@ -425,6 +425,26 @@ struct WbPlantGroveReq {
 // A terrain texture is laid on from above, so on a steep face it stretches into streaks. The Fill
 // tool's "adjust cliff textures" option fixes that, but only for a mouse click.
 #define WM_WB_CLIFF_ADJUST      (WM_USER + 224)  // sync: wParam=x, lParam=y cell; returns cells now mapped, -1 no map/bad cell, -2 nothing adjusted
+// TheSuperHackers @feature Nemellud 05/12/2026 EmbeddedMode: the editor's "too many blends/textures"
+// flags and the two list counts, for the API. The view only shows the flags after a mouse click, so a
+// script that overflowed a list never knew. Posted, not sent: undo and redo are posted too, and a sent
+// message would be handled before them and read the map from before the undo.
+#define WM_WB_EDITOR_WARNINGS   (WM_USER + 225)  // posted: lParam=WbWarningsReq*; fills json, then sets done
+
+struct WbWarningsReq {
+	volatile LONG refs;   // 2 at the start: the pipe thread and the main thread each drop one
+	HANDLE done;          // set by the main thread once json is filled
+	char json[512];
+};
+// Drops one reference; the last one frees the request. A pipe thread that gave up waiting must not
+// free memory the main thread is about to write.
+inline void WbWarningsReqRelease(WbWarningsReq* req)
+{
+	if (InterlockedDecrement(&req->refs) == 0) {
+		CloseHandle(req->done);
+		delete req;
+	}
+}
 
 // Shared data structures for Tier I (written by pipe thread, read by main thread via SendMessage)
 struct WbHeightRect {

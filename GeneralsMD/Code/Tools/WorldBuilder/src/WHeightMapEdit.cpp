@@ -87,7 +87,8 @@ void WorldHeightMapEdit::init()
 WorldHeightMapEdit::WorldHeightMapEdit(Int width, Int height, UnsignedByte initialHeight, Int border):
 					WorldHeightMap(),
 					m_warnTooManyTex(false),
-					m_warnTooManyBlend(false)
+					m_warnTooManyBlend(false),
+					m_warnTooManyCliff(false)
 {
 	int i;
 	for (i=0; i<NUM_SOURCE_TILES; i++) {
@@ -188,10 +189,15 @@ WorldHeightMapEdit::WorldHeightMapEdit(Int width, Int height, UnsignedByte initi
 //
 /// WorldHeightMapEdit - create a new height map from another map.
 //
+// TheSuperHackers @bugfix Nemellud 05/12/2026 EmbeddedMode: the copy keeps the warning flags. Every edit
+// works on a copy, and the cells that got no blend or cliff piece stay in it, so the flags have to stay
+// too. They used to start false here: one more edit after an overflow, before anyone clicked in the
+// view, and the warning was gone while the damage stayed. A mouse click still clears them (wbview.cpp).
 WorldHeightMapEdit::WorldHeightMapEdit(WorldHeightMapEdit *pThis):
 WorldHeightMap(),
-m_warnTooManyTex(false),
-m_warnTooManyBlend(false)
+m_warnTooManyTex(pThis->m_warnTooManyTex),
+m_warnTooManyBlend(pThis->m_warnTooManyBlend),
+m_warnTooManyCliff(pThis->m_warnTooManyCliff)
 {
 	int i;
 	for (i=0; i<NUM_SOURCE_TILES; i++) {
@@ -282,7 +288,8 @@ m_warnTooManyBlend(false)
 WorldHeightMapEdit::WorldHeightMapEdit(ChunkInputStream *pStrm):
 	WorldHeightMap(pStrm),
 	m_warnTooManyTex(false),
-	m_warnTooManyBlend(false)
+	m_warnTooManyBlend(false),
+	m_warnTooManyCliff(false)
 {
 	Bool didMajorRemap = false;
 	Int i, j;
@@ -3342,7 +3349,9 @@ void WorldHeightMapEdit::updateFlatCellForAdjacentCliffs(Int xIndex, Int yIndex,
 Int WorldHeightMapEdit::addCliffInfo(TCliffInfo *pCliffInfo)
 {
 	if (m_numCliffInfo>=NUM_CLIFF_INFO) {
-		m_warnTooManyBlend = true;
+		// TheSuperHackers @feature Nemellud 05/12/2026 EmbeddedMode: its own flag; tooManyBlends() still
+		// reports it, so the view shows the same message as before.
+		m_warnTooManyCliff = true;
 		return 0;  // out of new cliffs
 	}
 	Short newNdx = m_numCliffInfo;

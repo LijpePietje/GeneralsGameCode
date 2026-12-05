@@ -62,6 +62,9 @@ class WorldHeightMapEdit : public WorldHeightMap
 protected:
 	Bool m_warnTooManyTex;  ///< warning message flag.
 	Bool m_warnTooManyBlend;  ///< warning message flag.
+	// TheSuperHackers @feature Nemellud 05/12/2026 EmbeddedMode: the cliff list ran out. That used to
+	// set m_warnTooManyBlend, so nothing could tell which of the two lists overflowed.
+	Bool m_warnTooManyCliff;  ///< warning message flag.
 
 	// Texture classes.  There is one texture class for each bitmap read in.
 	// A class may have more than one tile.  For example, if the grass bitmap is
@@ -105,9 +108,15 @@ public: // construction
 	static void shutdown();
 
 public: /// Status methods.
-	void clearStatus() {m_warnTooManyTex = false;m_warnTooManyBlend = false;};
+	void clearStatus() {m_warnTooManyTex = false;m_warnTooManyBlend = false;m_warnTooManyCliff = false;};
 	Bool tooManyTextures() {return m_warnTooManyTex;};
-	Bool tooManyBlends() {return m_warnTooManyBlend;};
+	Bool tooManyBlends() {return m_warnTooManyBlend || m_warnTooManyCliff;};
+	// TheSuperHackers @feature Nemellud 05/12/2026 EmbeddedMode: read by the pipe (editor_warnings), so
+	// a script sees the overflow that the view only shows after a mouse click.
+	Bool tooManyBlendTiles() const {return m_warnTooManyBlend;};
+	Bool tooManyCliffInfo() const {return m_warnTooManyCliff;};
+	Int getNumBlendedTiles() const {return m_numBlendedTiles;};
+	Int getNumCliffInfo() const {return m_numCliffInfo;};
 	Bool canFitTexture(Int textureClass);  ///< Returns true if we can fit this texture.
 
 public: // Editing methods.
