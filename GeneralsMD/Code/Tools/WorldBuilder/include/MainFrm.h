@@ -232,6 +232,7 @@ protected:
 	afx_msg LRESULT OnWbPlantTree(WPARAM wParam, LPARAM lParam);
 	afx_msg LRESULT OnWbPlantGrove(WPARAM wParam, LPARAM lParam);
 	afx_msg LRESULT OnWbGetViewState(WPARAM wParam, LPARAM lParam);
+	afx_msg LRESULT OnWbCameraGoto(WPARAM wParam, LPARAM lParam);
 	afx_msg LRESULT OnWbRotateSelected(WPARAM wParam, LPARAM lParam);
 	afx_msg LRESULT OnWbObjGetProps(WPARAM wParam, LPARAM lParam);
 	afx_msg LRESULT OnWbObjSetProp(WPARAM wParam, LPARAM lParam);

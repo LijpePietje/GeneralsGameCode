@@ -444,6 +444,11 @@ struct WbPlantGroveReq {
 // script that overflowed a list never knew. Posted, not sent: undo and redo are posted too, and a sent
 // message would be handled before them and read the map from before the undo.
 #define WM_WB_EDITOR_WARNINGS   (WM_USER + 225)  // posted: lParam=WbWarningsReq*; fills json, then sets done
+// TheSuperHackers @feature Nemellud 07/12/2026 EmbeddedMode: aim the 3D camera at a world position with the
+// game's own pitch and height, so a screenshot shows what a player sees there. The camera could only be
+// sent home or dragged with the mouse.
+#define WM_WB_CAMERA_GOTO       (WM_USER + 227)  // sync: reads g_wbCameraGotoReq; wParam=bufLen, lParam=char* buf
+struct WbCameraGotoReq { float wx, wy, angleDeg; };
 
 struct WbWarningsReq {
 	volatile LONG refs;   // 2 at the start: the pipe thread and the main thread each drop one

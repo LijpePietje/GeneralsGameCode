@@ -55,6 +55,8 @@ WbHeightBlitReq g_wbHeightBlitReq = {0,0,0,0,1,1,nullptr};
 WbTextureBlitReq g_wbTextureBlitReq = {0,0,0,0,1,1,0,nullptr};
 // TheSuperHackers @feature Nemellud 05/12/2026 EmbeddedMode: impassable blit shared request
 WbImpassableBlitReq g_wbImpassableBlitReq = {0,0,0,0,1,1,nullptr};
+// TheSuperHackers @feature Nemellud 07/12/2026 EmbeddedMode: camera_goto shared request
+WbCameraGotoReq g_wbCameraGotoReq = {0,0,0};
 extern int   g_wbScreenQuerySx;
 extern int   g_wbScreenQuerySy;
 
@@ -708,6 +710,25 @@ bool WbPipeServer::DispatchCommand(const char* json, HWND hwnd,
 		else if (strcmp(action, "toggle_pitch_rotate")  == 0) PostMessage(hwnd, WM_COMMAND, 33332, 0);
 		_snprintf(responseBuf, responseBufLen, "{\"ok\":true}");
 		return true;
+	}
+
+	// TheSuperHackers @feature Nemellud 07/12/2026 EmbeddedMode: see WM_WB_CAMERA_GOTO. Sent, not posted,
+	// so the answer can say where the camera really went.
+	if (strcmp(cmd, "camera_goto") == 0) {
+		float wx = 0, wy = 0, angle = 0;
+		if (!JsonGetFloat(json, "wx", &wx) || !JsonGetFloat(json, "wy", &wy)) {
+			_snprintf(responseBuf, responseBufLen, "{\"ok\":false,\"error\":\"need wx and wy (world coordinates)\"}");
+			return false;
+		}
+		JsonGetFloat(json, "angle", &angle);
+		g_wbCameraGotoReq.wx = wx;
+		g_wbCameraGotoReq.wy = wy;
+		g_wbCameraGotoReq.angleDeg = angle;
+		responseBuf[0] = '\0';
+		LRESULT r = SendMessage(hwnd, WM_WB_CAMERA_GOTO, (WPARAM)responseBufLen, (LPARAM)responseBuf);
+		if (responseBuf[0] == '\0')
+			_snprintf(responseBuf, responseBufLen, "{\"ok\":false,\"error\":\"the editor did not answer\"}");
+		return (r != 0);
 	}
 
 	// ── Existing ShapeFill commands ────────────────────────────────────────────

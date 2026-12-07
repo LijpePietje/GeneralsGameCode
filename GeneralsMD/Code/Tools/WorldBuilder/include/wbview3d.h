@@ -272,6 +272,10 @@ public:
 	// TheSuperHackers @feature Nemellud 25/05/2026 EmbeddedMode: direct view access bypassing MDI state
 	static WbView3d* s_instance;
 	void setCameraPitch(Real absolutePitch);
+	// TheSuperHackers @feature Nemellud 07/12/2026 EmbeddedMode: put the camera where a player would
+	// stand at a world position (game pitch, height and zoom), turned by angleRad. Returns the camera's
+	// height above the ground there.
+	Real setGameCameraAt(Real worldX, Real worldY, Real angleRad);
 	Real getCameraPitch();
 	Real getCurrentZoom(); //WST 10/17/2002
 	Real getHeightAboveGround() { return m_actualHeightAboveGround; }

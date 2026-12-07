@@ -3196,6 +3196,36 @@ void WbView3d::setCameraPitch(Real absolutePitch)
 }
 
 // ----------------------------------------------------------------------------
+// TheSuperHackers @feature Nemellud 07/12/2026 EmbeddedMode: the camera of setDefaultCamera, but at a
+// chosen spot. setDefaultCamera takes its ground height from InitialCameraPosition when the map has
+// one and clamps the centre out of the border, so it cannot aim anywhere else. The ground height is
+// taken the way setupCamera takes it, so the camera ends up m_maxCameraHeight above that ground.
+Real WbView3d::setGameCameraAt(Real worldX, Real worldY, Real angleRad)
+{
+	m_mouseWheelOffset = 0;
+	m_cameraAngle = angleRad;
+	m_FXPitch = 1.0f;
+	// m_centerPt is in cells from the corner of the playable area, like a map object's location / 10
+	m_centerPt.X = worldX / MAP_XY_FACTOR;
+	m_centerPt.Y = worldY / MAP_XY_FACTOR;
+	constrainCenterPt();
+
+	m_groundLevel = 10.0;
+	if (m_heightMapRenderObj) {
+		m_groundLevel = getHeightAroundPos(m_heightMapRenderObj, worldX, worldY);
+	}
+	m_cameraOffset.z = m_groundLevel+TheGlobalData->m_maxCameraHeight;
+	m_cameraOffset.y = -(m_cameraOffset.z / tan(TheGlobalData->m_cameraPitch * (PI / 180.0)));
+	m_cameraOffset.x = -(m_cameraOffset.y * tan(TheGlobalData->m_cameraYaw * (PI / 180.0)));
+
+	redraw();
+	updateHysteresis();
+	drawLabels();
+	CMainFrame::GetMainFrame()->handleCameraChange();
+	return m_cameraOffset.z - m_groundLevel;
+}
+
+// ----------------------------------------------------------------------------
 Real WbView3d::getCameraPitch()
 {
 	return m_FXPitch;
