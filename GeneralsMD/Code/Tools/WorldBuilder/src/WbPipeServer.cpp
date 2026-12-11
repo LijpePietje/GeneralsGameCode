@@ -509,9 +509,13 @@ bool WbPipeServer::DispatchCommand(const char* json, HWND hwnd,
 			// been one of several unrelated causes - buried objects, an inverted toggle, effects
 			// never restarted - and a live count separates "nothing is running" from "it runs but
 			// is off screen" in one call.
-			"{\"ok\":true,\"ready\":%s,\"viewMode\":\"%s\",\"activeTool\":\"%s\",\"showEffects\":%s,\"particles\":%d%s}",
+			// TheSuperHackers @bugfix Nemellud 11/12/2026 EmbeddedMode: view3dDrawing is false while
+			// Windows holds the graphics device (display off, session locked): the window then shows
+			// its last picture and a screenshot of it is not news.
+			"{\"ok\":true,\"ready\":%s,\"viewMode\":\"%s\",\"activeTool\":\"%s\",\"showEffects\":%s,\"view3dDrawing\":%s,\"particles\":%d%s}",
 			hwnd ? "true" : "false", viewMode, s_activeTool,
 			WbView3d::getShowEffects() ? "true" : "false",
+			WbView3d::isDrawing() ? "true" : "false",
 			TheParticleSystemManager != nullptr
 				? (int)TheParticleSystemManager->getParticleCount() : -1,
 			glueInfo);
@@ -726,6 +730,16 @@ bool WbPipeServer::DispatchCommand(const char* json, HWND hwnd,
 		g_wbCameraGotoReq.angleDeg = angle;
 		responseBuf[0] = '\0';
 		LRESULT r = SendMessage(hwnd, WM_WB_CAMERA_GOTO, (WPARAM)responseBufLen, (LPARAM)responseBuf);
+		if (responseBuf[0] == '\0')
+			_snprintf(responseBuf, responseBufLen, "{\"ok\":false,\"error\":\"the editor did not answer\"}");
+		return (r != 0);
+	}
+
+	// TheSuperHackers @bugfix Nemellud 11/12/2026 EmbeddedMode: see WM_WB_VIEW_WAKE. Sent, not posted:
+	// the caller takes its screenshot only after the view has drawn again.
+	if (strcmp(cmd, "view_wake") == 0) {
+		responseBuf[0] = '\0';
+		LRESULT r = SendMessage(hwnd, WM_WB_VIEW_WAKE, (WPARAM)responseBufLen, (LPARAM)responseBuf);
 		if (responseBuf[0] == '\0')
 			_snprintf(responseBuf, responseBufLen, "{\"ok\":false,\"error\":\"the editor did not answer\"}");
 		return (r != 0);

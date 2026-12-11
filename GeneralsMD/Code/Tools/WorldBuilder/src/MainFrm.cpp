@@ -174,6 +174,7 @@ BEGIN_MESSAGE_MAP(CMainFrame, CFrameWnd)
 	ON_MESSAGE(WM_WB_PLANT_GROVE,      OnWbPlantGrove)
 	ON_MESSAGE(WM_WB_GET_VIEW_STATE,   OnWbGetViewState)
 	ON_MESSAGE(WM_WB_CAMERA_GOTO,      OnWbCameraGoto)
+	ON_MESSAGE(WM_WB_VIEW_WAKE,        OnWbViewWake)
 	ON_MESSAGE(WM_WB_ROTATE_SELECTED,  OnWbRotateSelected)
 	ON_MESSAGE(WM_WB_OBJ_GET_PROPS,    OnWbObjGetProps)
 	ON_MESSAGE(WM_WB_OBJ_SET_PROP,     OnWbObjSetProp)
@@ -2868,6 +2869,43 @@ LRESULT CMainFrame::OnWbGetViewState(WPARAM wParam, LPARAM lParam)
 // switched off first, as OnWbSetProjection does it, because it ignores pitch and turning. Everything in the
 // answer is read back from the camera after the redraw, not echoed from the request.
 extern WbCameraGotoReq g_wbCameraGotoReq;
+
+// TheSuperHackers @bugfix Nemellud 11/12/2026 EmbeddedMode: how long a pipe client waits for the graphics
+// device after the editor asked Windows for the display (measured: back in under 4 s), and the one text
+// that says it did not come back. See WbView3d::wakeForDrawing.
+static const Int WB_VIEW_WAKE_MS = 6000;
+static void WbWriteCannotDraw(char* buf, int len, const char* deviceState, const char* consequence)
+{
+	_snprintf(buf, len,
+		"{\"ok\":false,\"drawing\":false,\"askedForDisplay\":true,\"deviceState\":\"%s\","
+		"\"error\":\"the 3D view cannot draw: Windows holds the graphics device (display off, session locked or pc asleep). "
+		"The editor asked for the display and waited %d s, the device did not come back; %s. Unlock or wake the pc and try again.\"}",
+		deviceState, WB_VIEW_WAKE_MS / 1000, consequence);
+	buf[len - 1] = '\0';
+}
+
+LRESULT CMainFrame::OnWbViewWake(WPARAM wParam, LPARAM lParam)
+{
+	char* buf = (char*)lParam;
+	int   len = (int)wParam;
+	if (!buf || len < 64) return 0;
+
+	WbView3d* p3D = CWorldBuilderDoc::GetActive3DView();
+	if (!p3D) p3D = WbView3d::s_instance;
+	if (!p3D) {
+		_snprintf(buf, len, "{\"ok\":false,\"error\":\"no 3D view\"}");
+		return 0;
+	}
+	Bool askedForDisplay = false;
+	const char* deviceState = "ok";
+	if (!p3D->wakeForDrawing(WB_VIEW_WAKE_MS, &askedForDisplay, &deviceState)) {
+		WbWriteCannotDraw(buf, len, deviceState, "the window still shows its last picture");
+		return 0;
+	}
+	_snprintf(buf, len, "{\"ok\":true,\"drawing\":true,\"askedForDisplay\":%s}", askedForDisplay ? "true" : "false");
+	return 1;
+}
+
 LRESULT CMainFrame::OnWbCameraGoto(WPARAM wParam, LPARAM lParam)
 {
 	char* buf = (char*)lParam;
@@ -2895,6 +2933,15 @@ LRESULT CMainFrame::OnWbCameraGoto(WPARAM wParam, LPARAM lParam)
 		_snprintf(buf, len,
 			"{\"ok\":false,\"error\":\"(%.1f, %.1f) is outside the map; world x runs %.0f..%.0f and y %.0f..%.0f, border included\"}",
 			wx, wy, minX, maxX, minY, maxY);
+		return 0;
+	}
+
+	// TheSuperHackers @bugfix Nemellud 11/12/2026 EmbeddedMode: with the display off the view kept its last
+	// picture and this still answered ok, because the camera itself did move. Get the device back first.
+	Bool askedForDisplay = false;
+	const char* deviceState = "ok";
+	if (!p3D->wakeForDrawing(WB_VIEW_WAKE_MS, &askedForDisplay, &deviceState)) {
+		WbWriteCannotDraw(buf, len, deviceState, "the camera was not moved");
 		return 0;
 	}
 

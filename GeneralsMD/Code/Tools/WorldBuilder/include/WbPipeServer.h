@@ -449,6 +449,10 @@ struct WbPlantGroveReq {
 // sent home or dragged with the mouse.
 #define WM_WB_CAMERA_GOTO       (WM_USER + 227)  // sync: reads g_wbCameraGotoReq; wParam=bufLen, lParam=char* buf
 struct WbCameraGotoReq { float wx, wy, angleDeg; };
+// TheSuperHackers @bugfix Nemellud 11/12/2026 EmbeddedMode: make sure the 3D view can draw before a
+// screenshot is taken. With the display off Windows holds the graphics device and the window keeps its
+// last picture; see WbView3d::wakeForDrawing.
+#define WM_WB_VIEW_WAKE         (WM_USER + 228)  // sync: wParam=bufLen, lParam=char* buf; returns 1 when the view draws
 
 struct WbWarningsReq {
 	volatile LONG refs;   // 2 at the start: the pipe thread and the main thread each drop one
