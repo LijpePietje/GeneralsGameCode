@@ -32,6 +32,11 @@ public:
 	static volatile bool s_sfToolActive;   // legacy compat
 	static char s_activeTool[32];          // name of active tool
 	static void setViewTopDown(bool v);
+	// TheSuperHackers @bugfix Nemellud 11/12/2026 EmbeddedMode: false while the display is off. Windows
+	// reports it to the main frame (WM_POWERBROADCAST); see WbWakeDisplay in WbPipeServer.cpp for why
+	// the pipe needs to know.
+	static volatile bool s_displayOn;
+	static void setDisplayOn(bool v);
 	static void setSfToolActive(bool v);
 	static void setActiveTool(const char* name);
 
@@ -449,10 +454,12 @@ struct WbPlantGroveReq {
 // sent home or dragged with the mouse.
 #define WM_WB_CAMERA_GOTO       (WM_USER + 227)  // sync: reads g_wbCameraGotoReq; wParam=bufLen, lParam=char* buf
 struct WbCameraGotoReq { float wx, wy, angleDeg; };
-// TheSuperHackers @bugfix Nemellud 11/12/2026 EmbeddedMode: make sure the 3D view can draw before a
-// screenshot is taken. With the display off Windows holds the graphics device and the window keeps its
-// last picture; see WbView3d::wakeForDrawing.
-#define WM_WB_VIEW_WAKE         (WM_USER + 228)  // sync: wParam=bufLen, lParam=char* buf; returns 1 when the view draws
+// TheSuperHackers @bugfix Nemellud 11/12/2026 EmbeddedMode: draw the 3D view now. Sent by view_wake once
+// the display is on again, so the screenshot that follows shows a frame from after the wait.
+#define WM_WB_VIEW_WAKE         (WM_USER + 228)  // sync: no parameters; returns 1 when there is a 3D view
+// GUID_CONSOLE_DISPLAY_STATE (0 off, 1 on, 2 dimmed), spelled out so no extra library is needed for it.
+static const GUID WB_GUID_CONSOLE_DISPLAY_STATE =
+	{ 0x6fe69556, 0x704a, 0x47a0, { 0x8f, 0x24, 0xc2, 0x8d, 0x93, 0x6f, 0xda, 0x47 } };
 
 struct WbWarningsReq {
 	volatile LONG refs;   // 2 at the start: the pipe thread and the main thread each drop one

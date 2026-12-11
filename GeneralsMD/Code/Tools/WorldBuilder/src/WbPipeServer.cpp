@@ -78,11 +78,13 @@ HWND   WbPipeServer::s_hwnd    = NULL;
 volatile bool WbPipeServer::s_running = false;
 
 volatile bool WbPipeServer::s_viewTopDown  = true;
+volatile bool WbPipeServer::s_displayOn    = true;
 volatile bool WbPipeServer::s_sfToolActive = false;
 char WbPipeServer::s_activeTool[32] = "unknown";
 
 /*static*/ void WbPipeServer::setViewTopDown(bool v) { s_viewTopDown  = v; }
 /*static*/ void WbPipeServer::setSfToolActive(bool v) { s_sfToolActive = v; }
+/*static*/ void WbPipeServer::setDisplayOn(bool v) { s_displayOn = v; }
 /*static*/ void WbPipeServer::setActiveTool(const char* name) {
 	strncpy(s_activeTool, name, sizeof(s_activeTool) - 1);
 	s_activeTool[sizeof(s_activeTool) - 1] = '\0';
@@ -98,6 +100,10 @@ void WbPipeServer::Start(HWND mainHwnd)
 	// TheSuperHackers @fix Nemellud 06/06/2026 EmbeddedMode: force ShowEntireMap=1 so the 3D view always renders the full map.
 	// Profile may have stored 0 from a previous partial-view session via the View menu.
 	::AfxGetApp()->WriteProfileInt("MainFrame", "ShowEntireMap", 1);
+
+	// TheSuperHackers @bugfix Nemellud 11/12/2026 EmbeddedMode: have Windows tell the main frame when the
+	// display goes off and on (it reports the current state at once). See WbWakeDisplay.
+	::RegisterPowerSettingNotification(mainHwnd, &WB_GUID_CONSOLE_DISPLAY_STATE, DEVICE_NOTIFY_WINDOW_HANDLE);
 
 	s_hwnd    = mainHwnd;
 	s_running = true;
@@ -117,6 +123,42 @@ void WbPipeServer::Stop()
 		CloseHandle(s_thread);
 		s_thread = NULL;
 	}
+}
+
+// TheSuperHackers @bugfix Nemellud 11/12/2026 EmbeddedMode: the 3D view stood still while the pipe went on.
+// With the display off (idle timeout) the editor keeps drawing and the Direct3D device is not lost
+// (TestCooperativeLevel stays D3D_OK, measured), but Windows no longer brings the frames to the window:
+// it keeps its last picture, and a screenshot after a camera move was the previous picture. So before a
+// pipe client looks at the view: if the display is off, tell Windows it is needed (ES_DISPLAY_REQUIRED
+// switches it back on, measured on Windows 10) and wait until Windows reports it on. This runs on the
+// pipe thread, so the main thread keeps pumping messages and receives that report. Only on request: an
+// editor left open must not keep the display on by itself. Returns false when the display did not come
+// on in time.
+static const DWORD WB_DISPLAY_WAKE_MS = 6000;
+static bool WbWakeDisplay(bool* asked)
+{
+	*asked = false;
+	if (WbPipeServer::s_displayOn)
+		return true;
+	*asked = true;
+	::SetThreadExecutionState(ES_DISPLAY_REQUIRED);
+	const DWORD start = ::GetTickCount();
+	while (!WbPipeServer::s_displayOn && ::GetTickCount() - start < WB_DISPLAY_WAKE_MS)
+		::Sleep(50);
+	if (!WbPipeServer::s_displayOn)
+		return false;
+	::Sleep(400);	// the compositor needs a moment before a frame reaches the window again
+	return true;
+}
+
+static void WbWriteDisplayOff(char* buf, int len, const char* consequence)
+{
+	_snprintf(buf, len,
+		"{\"ok\":false,\"displayOn\":false,\"askedForDisplay\":true,"
+		"\"error\":\"the display is off, so the editor window keeps its last picture. The editor asked Windows for the display "
+		"and waited %d s; it did not come on (session locked?), so %s. Wake or unlock the pc and try again.\"}",
+		(int)(WB_DISPLAY_WAKE_MS / 1000), consequence);
+	buf[len - 1] = 0;
 }
 
 DWORD WINAPI WbPipeServer::ThreadProc(LPVOID /*param*/)
@@ -509,13 +551,12 @@ bool WbPipeServer::DispatchCommand(const char* json, HWND hwnd,
 			// been one of several unrelated causes - buried objects, an inverted toggle, effects
 			// never restarted - and a live count separates "nothing is running" from "it runs but
 			// is off screen" in one call.
-			// TheSuperHackers @bugfix Nemellud 11/12/2026 EmbeddedMode: view3dDrawing is false while
-			// Windows holds the graphics device (display off, session locked): the window then shows
-			// its last picture and a screenshot of it is not news.
-			"{\"ok\":true,\"ready\":%s,\"viewMode\":\"%s\",\"activeTool\":\"%s\",\"showEffects\":%s,\"view3dDrawing\":%s,\"particles\":%d%s}",
+			// TheSuperHackers @bugfix Nemellud 11/12/2026 EmbeddedMode: displayOn is false while the display
+			// is off: the window then keeps its last picture and a screenshot of it is not news.
+			"{\"ok\":true,\"ready\":%s,\"viewMode\":\"%s\",\"activeTool\":\"%s\",\"showEffects\":%s,\"displayOn\":%s,\"particles\":%d%s}",
 			hwnd ? "true" : "false", viewMode, s_activeTool,
 			WbView3d::getShowEffects() ? "true" : "false",
-			WbView3d::isDrawing() ? "true" : "false",
+			s_displayOn ? "true" : "false",
 			TheParticleSystemManager != nullptr
 				? (int)TheParticleSystemManager->getParticleCount() : -1,
 			glueInfo);
@@ -728,6 +769,13 @@ bool WbPipeServer::DispatchCommand(const char* json, HWND hwnd,
 		g_wbCameraGotoReq.wx = wx;
 		g_wbCameraGotoReq.wy = wy;
 		g_wbCameraGotoReq.angleDeg = angle;
+		// TheSuperHackers @bugfix Nemellud 11/12/2026 EmbeddedMode: with the display off the camera moved and
+		// this answered ok, while the window kept its old picture. Get the display back first.
+		bool askedForDisplay = false;
+		if (!WbWakeDisplay(&askedForDisplay)) {
+			WbWriteDisplayOff(responseBuf, responseBufLen, "the camera was not moved");
+			return false;
+		}
 		responseBuf[0] = '\0';
 		LRESULT r = SendMessage(hwnd, WM_WB_CAMERA_GOTO, (WPARAM)responseBufLen, (LPARAM)responseBuf);
 		if (responseBuf[0] == '\0')
@@ -735,17 +783,21 @@ bool WbPipeServer::DispatchCommand(const char* json, HWND hwnd,
 		return (r != 0);
 	}
 
-	// TheSuperHackers @bugfix Nemellud 11/12/2026 EmbeddedMode: see WM_WB_VIEW_WAKE. Sent, not posted:
-	// the caller takes its screenshot only after the view has drawn again.
-	if (strcmp(cmd, "view_wake") == 0) {
-		responseBuf[0] = '\0';
-		LRESULT r = SendMessage(hwnd, WM_WB_VIEW_WAKE, (WPARAM)responseBufLen, (LPARAM)responseBuf);
-		if (responseBuf[0] == '\0')
-			_snprintf(responseBuf, responseBufLen, "{\"ok\":false,\"error\":\"the editor did not answer\"}");
-		return (r != 0);
-	}
-
 	// ── Existing ShapeFill commands ────────────────────────────────────────────
+
+	// TheSuperHackers @bugfix Nemellud 11/12/2026 EmbeddedMode: asked before a screenshot. Gets the display
+	// back if it is off (WbWakeDisplay), then has the view draw a frame, so the picture is from now.
+	if (strcmp(cmd, "view_wake") == 0) {
+		bool askedForDisplay = false;
+		if (!WbWakeDisplay(&askedForDisplay)) {
+			WbWriteDisplayOff(responseBuf, responseBufLen, "no picture was taken");
+			return false;
+		}
+		SendMessage(hwnd, WM_WB_VIEW_WAKE, 0, 0);
+		_snprintf(responseBuf, responseBufLen, "{\"ok\":true,\"displayOn\":true,\"askedForDisplay\":%s}",
+			askedForDisplay ? "true" : "false");
+		return true;
+	}
 
 	if (strcmp(cmd, "shapefill_mode") == 0) {
 		char mode[32] = "";

@@ -704,7 +704,6 @@ IMPLEMENT_DYNCREATE(WbView3d, WbView)
 
 // TheSuperHackers @feature Nemellud 25/05/2026 EmbeddedMode: direct view access bypassing MDI state
 WbView3d* WbView3d::s_instance = nullptr;
-volatile Bool WbView3d::s_drawing = true;
 
 // ----------------------------------------------------------------------------
 WbView3d::WbView3d() :
@@ -2494,11 +2493,7 @@ void WbView3d::render()
 	// at roughly 10 frames a second. Slower than the game's 30, so effects play at about a
 	// third speed; that is fine for judging placement and shape, which is what this is for.
 
-	// TheSuperHackers @bugfix Nemellud 11/12/2026 EmbeddedMode: Begin_Render refuses while Windows holds
-	// the device (display off, session locked). Remember it, so status can say the picture stands still.
-	const Bool began = (WW3D::Begin_Render(true,true,Vector3(0.5f,0.5f,0.5f), TheWaterTransparency->m_minWaterOpacity) == WW3D_ERROR_OK);
-	s_drawing = began;
-	if (began)
+	if (WW3D::Begin_Render(true,true,Vector3(0.5f,0.5f,0.5f), TheWaterTransparency->m_minWaterOpacity) == WW3D_ERROR_OK)
 	{
 
 		DEBUG_ASSERTCRASH((m_heightMapRenderObj),("oops"));
@@ -3231,49 +3226,6 @@ Real WbView3d::setGameCameraAt(Real worldX, Real worldY, Real angleRad)
 }
 
 // ----------------------------------------------------------------------------
-// TheSuperHackers @bugfix Nemellud 11/12/2026 EmbeddedMode: the 3D view stood still while the pipe went on.
-// With the display off (idle timeout) or the session locked, Windows takes the Direct3D device away:
-// TestCooperativeLevel answers D3DERR_DEVICELOST, WW3D::Begin_Render returns without drawing, and the
-// window keeps its last picture. A pipe client that moved the camera and took a screenshot got the old
-// picture as if it were new. So before such a client is answered: if the device cannot draw, tell Windows
-// the display is needed (measured on Windows 10: that switches it back on and the device comes back
-// within a few seconds) and redraw until the device has been reset. Only on request: an editor left open
-// must not keep the display on by itself. Returns false when the device did not come back within maxMs,
-// as with a locked session.
-Bool WbView3d::wakeForDrawing(Int maxMs, Bool *askedForDisplay, const char **deviceState)
-{
-	if (askedForDisplay) *askedForDisplay = false;
-	if (deviceState) *deviceState = "ok";
-	IDirect3DDevice8 *pDev = m_ww3dInited ? DX8Wrapper::_Get_D3D_Device8() : nullptr;
-	if (!pDev) {
-		if (deviceState) *deviceState = "no device";
-		return false;
-	}
-	HRESULT hr = pDev->TestCooperativeLevel();
-	if (hr == D3D_OK) {
-		return true;
-	}
-
-	if (askedForDisplay) *askedForDisplay = true;
-	::SetThreadExecutionState(ES_DISPLAY_REQUIRED);
-	const DWORD start = ::GetTickCount();
-	while (hr != D3D_OK && (Int)(::GetTickCount() - start) < maxMs) {
-		::Sleep(100);
-		redraw();	// Begin_Render resets the device as soon as Windows hands it back
-		pDev = DX8Wrapper::_Get_D3D_Device8();
-		hr = pDev ? pDev->TestCooperativeLevel() : D3DERR_DEVICELOST;
-	}
-	if (hr == D3D_OK) {
-		redraw();	// the pass that reset the device drew nothing
-		return true;
-	}
-	if (deviceState) {
-		*deviceState = (hr == D3DERR_DEVICELOST) ? "lost" : (hr == D3DERR_DEVICENOTRESET) ? "not reset" : "error";
-	}
-	return false;
-}
-
-// ----------------------------------------------------------------------------
 Real WbView3d::getCameraPitch()
 {
 	return m_FXPitch;
@@ -3316,17 +3268,6 @@ void WbView3d::OnTimer(UINT nIDEvent)
 	{
 		CMainFrame* pFrame = (CMainFrame*)AfxGetMainWnd();
 		if (pFrame != NULL) pFrame->checkZOrderGlue();
-	}
-
-	// TheSuperHackers @bugfix Nemellud 11/12/2026 EmbeddedMode: with the display off Windows sends no
-	// paint messages, so render() does not run and cannot notice that the device is gone. This timer
-	// still ticks: ask the device here, so status reports a view that stands still (measured: without
-	// this, view3dDrawing stayed true 5 s after the display went off).
-	if (m_ww3dInited) {
-		IDirect3DDevice8 *pDev = DX8Wrapper::_Get_D3D_Device8();
-		if (pDev) {
-			s_drawing = (pDev->TestCooperativeLevel() == D3D_OK);
-		}
 	}
 
 	if (getLastDrawTime()+UPDATE_TIME<::GetTickCount())

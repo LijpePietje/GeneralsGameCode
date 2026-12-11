@@ -298,12 +298,6 @@ public:
 	// TheSuperHackers @feature Nemellud 11/06/2026 EmbeddedMode: force the terrain to re-light and
 	// repaint immediately after a pipe-driven lighting change (no 2D/3D toggle needed).
 	void refreshLightingNow();
-	// TheSuperHackers @bugfix Nemellud 11/12/2026 EmbeddedMode: the 3D view stood still while the pipe went
-	// on. See wakeForDrawing in wbview3d.cpp. isDrawing is the outcome of the last render pass, kept in a
-	// flag so the pipe thread can report it without touching the device.
-	Bool wakeForDrawing(Int maxMs, Bool *askedForDisplay, const char **deviceState);
-	static Bool isDrawing() { return s_drawing; }
-	static volatile Bool s_drawing;
 
 	void reset3dEngineDisplaySize(Int width, Int height); ///< Closes & reinitializes w3d.
 	void setLighting(const GlobalData::TerrainLighting *tl, Int whichLighting, Int whichLight=0);
