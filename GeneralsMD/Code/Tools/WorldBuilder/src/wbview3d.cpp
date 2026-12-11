@@ -3318,6 +3318,17 @@ void WbView3d::OnTimer(UINT nIDEvent)
 		if (pFrame != NULL) pFrame->checkZOrderGlue();
 	}
 
+	// TheSuperHackers @bugfix Nemellud 11/12/2026 EmbeddedMode: with the display off Windows sends no
+	// paint messages, so render() does not run and cannot notice that the device is gone. This timer
+	// still ticks: ask the device here, so status reports a view that stands still (measured: without
+	// this, view3dDrawing stayed true 5 s after the display went off).
+	if (m_ww3dInited) {
+		IDirect3DDevice8 *pDev = DX8Wrapper::_Get_D3D_Device8();
+		if (pDev) {
+			s_drawing = (pDev->TestCooperativeLevel() == D3D_OK);
+		}
+	}
+
 	if (getLastDrawTime()+UPDATE_TIME<::GetTickCount())
 	{
 		Invalidate(false);
