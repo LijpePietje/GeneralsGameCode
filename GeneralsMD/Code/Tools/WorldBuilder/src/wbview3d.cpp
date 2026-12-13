@@ -449,6 +449,167 @@ void WbView3d::syncMapIniEffects(void)
 	if (idx != s_fxSystems.size()) startMapIniEffects();
 }
 
+// ----------------------------------------------------------------------------
+// TheSuperHackers @feature Nemellud 13/12/2026 WorldBuilder: fire and smoke on damaged buildings
+//
+// In the game a damaged building burns and smokes because ActiveBody::updateBodyParticleSystems
+// hangs particle systems on bones of its current model named FireS01, FireS02 ... (also FireM,
+// FireL, SmokeS, SmokeM, SmokeL), at most AutoFireParticleSmallMax and so on per group, with the
+// templates GameData.ini names. That is game logic, which the editor does not run, so a pub at 9%
+// stood here as a cold shell while in the game its roof was on fire. This applies the same rule
+// to the models the view draws.
+//
+// Which bones: ActiveBody::createParticleSystems draws a random index in [0, max - i - 1] among
+// the bones not used yet, which always lands on the first max bones of the series, only in a
+// different order. So the first max bones it is.
+//
+// No MapObject pointers are kept (they die when the user deletes one). The render objects the
+// systems sit on are kept, but only read after the walk below has seen each of them drawn now.
+
+namespace
+{
+	enum { DAMAGE_FX_GROUPS = 6, DAMAGE_FX_MAX_BONES = 16 };   // 16 = MAX_BONES in createParticleSystems
+
+	struct DamageFxEntry
+	{
+		RenderObjClass* robj;
+		Int bone;
+		ParticleSystemID id;
+		AsciiString system;
+	};
+
+	struct DamageFxBones
+	{
+		std::vector<Int> bones[DAMAGE_FX_GROUPS];
+		Bool any;
+	};
+
+	std::vector<DamageFxEntry> s_damageFx;
+	std::vector<RenderObjClass*> s_damageFxOwners;             // drawn objects the list was built for
+	std::map<AsciiString, DamageFxBones> s_damageFxBones;      // per model: same model, same skeleton
+
+	void damageFxGroup(Int g, AsciiString& prefix, AsciiString& system, Int& max)
+	{
+		const GlobalData* d = TheGlobalData;
+		switch (g) {
+			case 0: prefix = d->m_autoFireParticleSmallPrefix;   system = d->m_autoFireParticleSmallSystem;   max = d->m_autoFireParticleSmallMax;   break;
+			case 1: prefix = d->m_autoFireParticleMediumPrefix;  system = d->m_autoFireParticleMediumSystem;  max = d->m_autoFireParticleMediumMax;  break;
+			case 2: prefix = d->m_autoFireParticleLargePrefix;   system = d->m_autoFireParticleLargeSystem;   max = d->m_autoFireParticleLargeMax;   break;
+			case 3: prefix = d->m_autoSmokeParticleSmallPrefix;  system = d->m_autoSmokeParticleSmallSystem;  max = d->m_autoSmokeParticleSmallMax;  break;
+			case 4: prefix = d->m_autoSmokeParticleMediumPrefix; system = d->m_autoSmokeParticleMediumSystem; max = d->m_autoSmokeParticleMediumMax; break;
+			default: prefix = d->m_autoSmokeParticleLargePrefix; system = d->m_autoSmokeParticleLargeSystem;  max = d->m_autoSmokeParticleLargeMax;  break;
+		}
+	}
+
+	// The bones of each group, numbered from 01 and stopping at the first one missing, as
+	// W3DModelDraw::getPristineBonePositionsForConditionState looks them up.
+	const DamageFxBones& damageFxBonesOf(RenderObjClass* robj)
+	{
+		AsciiString model(robj->Get_Name());
+		std::map<AsciiString, DamageFxBones>::iterator it = s_damageFxBones.find(model);
+		if (it != s_damageFxBones.end()) return it->second;
+
+		DamageFxBones b;
+		b.any = false;
+		for (Int g = 0; g < DAMAGE_FX_GROUPS; g++) {
+			AsciiString prefix, system;
+			Int max = 0;
+			damageFxGroup(g, prefix, system, max);
+			if (prefix.isEmpty()) continue;
+			for (Int i = 1; i <= 99 && (Int)b.bones[g].size() < DAMAGE_FX_MAX_BONES; i++) {
+				char name[256];
+				snprintf(name, sizeof(name), "%s%02d", prefix.str(), i);
+				Int idx = robj->Get_Bone_Index(name);   // 0 = not found (bone 0 is the root)
+				if (idx <= 0) break;
+				b.bones[g].push_back(idx);
+			}
+			if (!b.bones[g].empty()) b.any = true;
+		}
+		return s_damageFxBones[model] = b;
+	}
+
+	void stopDamageEffects()
+	{
+		for (size_t i = 0; i < s_damageFx.size(); i++) {
+			ParticleSystem* sys = TheParticleSystemManager->findParticleSystem(s_damageFx[i].id);
+			if (sys != nullptr) sys->destroy();
+		}
+		s_damageFx.clear();
+		s_damageFxOwners.clear();
+	}
+}
+
+void WbView3d::syncDamageEffects(void)
+{
+	if (TheParticleSystemManager == nullptr || TheGlobalData == nullptr) return;
+
+	std::vector<RenderObjClass*> owners;
+	for (MapObject* pObj = MapObject::getFirstMapObject(); pObj != nullptr; pObj = pObj->getNext()) {
+		RenderObjClass* robj = pObj->getRenderObj();
+		if (robj == nullptr || robj->Get_Name() == nullptr) continue;
+		if (damageFxBonesOf(robj).any) owners.push_back(robj);
+	}
+
+	// Start over when another set of models is drawn (an object placed, removed, damaged or
+	// repaired), or when something else cleared the systems (a map.ini effects restart resets
+	// the whole manager).
+	Bool rebuild = (owners != s_damageFxOwners);
+	for (size_t i = 0; !rebuild && i < s_damageFx.size(); i++) {
+		if (TheParticleSystemManager->findParticleSystem(s_damageFx[i].id) == nullptr) rebuild = true;
+	}
+	if (rebuild) {
+		stopDamageEffects();
+		for (size_t o = 0; o < owners.size(); o++) {
+			const DamageFxBones& b = damageFxBonesOf(owners[o]);
+			for (Int g = 0; g < DAMAGE_FX_GROUPS; g++) {
+				AsciiString prefix, system;
+				Int max = 0;
+				damageFxGroup(g, prefix, system, max);
+				const ParticleSystemTemplate* tmpl = TheParticleSystemManager->findTemplate(system);
+				if (tmpl == nullptr) continue;
+				for (Int i = 0; i < max && i < (Int)b.bones[g].size(); i++) {
+					ParticleSystem* sys = TheParticleSystemManager->createParticleSystem(tmpl);
+					if (sys == nullptr) continue;
+					DamageFxEntry e;
+					e.robj = owners[o];
+					e.bone = b.bones[g][i];
+					e.id = sys->getSystemID();
+					e.system = system;
+					s_damageFx.push_back(e);
+				}
+			}
+		}
+		s_damageFxOwners = owners;
+	}
+
+	// Every frame: on the bone, facing the way the building faces (the game attaches the system
+	// to the object at the bone's position), so a dragged or turned building takes its fire along.
+	for (size_t i = 0; i < s_damageFx.size(); i++) {
+		ParticleSystem* sys = TheParticleSystemManager->findParticleSystem(s_damageFx[i].id);
+		if (sys == nullptr) continue;
+		Matrix3D xform = s_damageFx[i].robj->Get_Transform();
+		xform.Set_Translation(s_damageFx[i].robj->Get_Bone_Transform(s_damageFx[i].bone).Get_Translation());
+		sys->setLocalTransform(&xform);
+	}
+}
+
+Int WbView3d::damageEffectsOf(MapObject* pObj, char* buf, Int len)
+{
+	if (len > 0) buf[0] = 0;
+	RenderObjClass* robj = pObj ? pObj->getRenderObj() : nullptr;
+	if (robj == nullptr || len <= 0) return 0;
+	Int n = 0, used = 0;
+	for (size_t i = 0; i < s_damageFx.size(); i++) {
+		if (s_damageFx[i].robj != robj) continue;
+		if (TheParticleSystemManager == nullptr || TheParticleSystemManager->findParticleSystem(s_damageFx[i].id) == nullptr) continue;
+		Int w = _snprintf(buf + used, len - used, "%s\"%s\"", n ? "," : "", s_damageFx[i].system.str());
+		if (w < 0 || used + w >= len) break;
+		used += w;
+		n++;
+	}
+	return n;
+}
+
 #define SAMPLE_DYNAMIC_LIGHT	1
 #ifdef SAMPLE_DYNAMIC_LIGHT
 static W3DDynamicLight * theDynamicLight = nullptr;
@@ -2498,6 +2659,7 @@ void WbView3d::render()
 		// Markers first: an emitter that has been dragged should emit from where it is now,
 		// not from where it was when the map was opened.
 		syncMapIniEffects();
+		syncDamageEffects();
 		// The manager falls back to its own clock when there is no GameLogic
 		// (ParticleSys.cpp getParticleFrame), so this is safe in the editor.
 		TheParticleSystemManager->update();

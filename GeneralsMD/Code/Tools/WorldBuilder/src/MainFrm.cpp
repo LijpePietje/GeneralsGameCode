@@ -2205,6 +2205,9 @@ LRESULT CMainFrame::OnWbObjGetProps(WPARAM wParam, LPARAM lParam)
 	// model it actually chose and the damage thresholds it used, not against what we expect.
 	RenderObjClass* robj = sel->getRenderObj();
 	const char* renderModel = (robj && robj->Get_Name()) ? robj->Get_Name() : "";
+	// TheSuperHackers @feature Nemellud 13/12/2026 WorldBuilder: the fire and smoke burning on it
+	char damageFx[1024];
+	WbView3d::damageEffectsOf(sel, damageFx, sizeof(damageFx));
 
 	_snprintf(buf, maxLen,
 		"{\"ok\":true,\"type\":\"object\","
@@ -2218,7 +2221,7 @@ LRESULT CMainFrame::OnWbObjGetProps(WPARAM wParam, LPARAM lParam)
 		"\"unsellable\":%s,\"targetable\":%s,"
 		"\"powered\":%s,\"selectable\":%s,\"aiRecruitable\":%s,"
 		"\"isUnit\":%s,\"isStructure\":%s,"
-		"\"renderModel\":\"%s\",\"damagedThresh\":%.3f,\"reallyDamagedThresh\":%.3f}",
+		"\"renderModel\":\"%s\",\"damagedThresh\":%.3f,\"reallyDamagedThresh\":%.3f,\"damageEffects\":[%s]}",
 		tmpl ? tmpl->getName().str() : "",
 		wx, wy, wz, angleDeg,
 		DSTR(TheKey_originalOwner), DSTR(TheKey_objectName), DSTR(TheKey_objectScriptAttachment),
@@ -2229,7 +2232,8 @@ LRESULT CMainFrame::OnWbObjGetProps(WPARAM wParam, LPARAM lParam)
 		DBOOL(TheKey_objectUnsellable), DBOOL(TheKey_objectTargetable),
 		DBOOL(TheKey_objectPowered), DBOOL(TheKey_objectSelectable), DBOOL(TheKey_objectRecruitableAI),
 		isUnit ? "true" : "false", isStructure ? "true" : "false",
-		renderModel, TheGlobalData->m_unitDamagedThresh, TheGlobalData->m_unitReallyDamagedThresh
+		renderModel, TheGlobalData->m_unitDamagedThresh, TheGlobalData->m_unitReallyDamagedThresh,
+		damageFx
 	);
 
 #undef DSTR

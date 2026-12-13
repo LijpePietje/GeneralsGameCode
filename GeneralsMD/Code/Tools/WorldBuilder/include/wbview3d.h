@@ -320,6 +320,11 @@ public:
 	static void refreshEffectHosts(const char* mapPath = nullptr);
 	/// True for an object map.ini gives a ParticleSysBone to.
 	static Bool isEffectCarrier(const AsciiString& name);
+	// TheSuperHackers @feature Nemellud 13/12/2026 WorldBuilder: fire and smoke on damaged buildings
+	/// Start, follow or stop the fire and smoke the game hangs on a damaged model's FireS/SmokeS bones.
+	static void syncDamageEffects(void);
+	/// The systems burning on this object as a JSON string list (without brackets); returns the count.
+	static Int damageEffectsOf(MapObject *pObj, char *buf, Int len);
 
 	AsciiString getModelNameAndScale(MapObject *pMapObj, Real *scale, BodyDamageType curDamageState);
 
