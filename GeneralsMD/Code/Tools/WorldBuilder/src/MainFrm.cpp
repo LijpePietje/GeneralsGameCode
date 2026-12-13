@@ -2195,6 +2195,15 @@ LRESULT CMainFrame::OnWbObjGetProps(WPARAM wParam, LPARAM lParam)
 		return 0;
 	}
 
+	// TheSuperHackers @feature Nemellud 14/12/2026 WorldBuilder: read back a scorch mark's type and radius
+	if (sel->isScorch()) {
+		_snprintf(buf, maxLen,
+			"{\"ok\":true,\"type\":\"scorch\",\"templateName\":\"Scorch\","
+			"\"wx\":%.2f,\"wy\":%.2f,\"scorchType\":%d,\"radius\":%.2f}",
+			wx, wy, DINT(TheKey_scorchType), d ? d->getReal(TheKey_objectRadius, &exists) : 0.f);
+		return 0;
+	}
+
 	bool isUnit = tmpl && (tmpl->isKindOf(KINDOF_INFANTRY) || tmpl->isKindOf(KINDOF_VEHICLE) || tmpl->isKindOf(KINDOF_HERO));
 	bool isStructure = tmpl && tmpl->isKindOf(KINDOF_STRUCTURE);
 
@@ -2733,6 +2742,24 @@ LRESULT CMainFrame::OnWbPlaceObject(WPARAM, LPARAM)
 	// as an absolute, and that is fixed where it belongs.
 	Coord3D loc = { r.wx, r.wy, 0.0f };
 	AsciiString templateName(r.name);
+	// TheSuperHackers @feature Nemellud 14/12/2026 WorldBuilder: place a scorch mark without the mouse
+	//
+	// A scorch mark is no thing template: ScorchTool::mouseDown makes a map object named "Scorch",
+	// flags it as a scorch and gives it a type and a radius. This does the same, so a scene built in
+	// code can carry the burnt ground a fight leaves.
+	if (templateName == "Scorch") {
+		if (r.scorchType < 0 || r.scorchType >= SCORCH_COUNT || r.radius < 0.0f) return 0;
+		MapObject* pScorch = newInstance(MapObject)(loc, templateName, 0, 0, nullptr, nullptr);
+		pScorch->getProperties()->setAsciiString(TheKey_originalOwner, AsciiString("team"));
+		pScorch->setIsScorch();
+		pScorch->getProperties()->setReal(TheKey_objectRadius, r.radius > 0.0f ? r.radius : 20.0f);
+		pScorch->getProperties()->setInt(TheKey_scorchType, r.scorchType);
+		pScorch->setSelected(true);
+		AddObjectUndoable* pUndoScorch = new AddObjectUndoable(pDoc, pScorch);
+		pDoc->AddAndDoUndoable(pUndoScorch);
+		REF_PTR_RELEASE(pUndoScorch);
+		return 1;
+	}
 	const ThingTemplate* tt = TheThingFactory->findTemplate(templateName);
 	MapObject* pNew = newInstance(MapObject)(loc, templateName, r.angle * (3.14159265f / 180.0f), 0, nullptr, tt);
 	AsciiString teamName = r.team[0] ? AsciiString(r.team) : AsciiString("team");

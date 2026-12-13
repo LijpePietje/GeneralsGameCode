@@ -1333,6 +1333,8 @@ bool WbPipeServer::DispatchCommand(const char* json, HWND hwnd,
 		if (JsonGetFloat(json, "angle", &fval)) g_wbPlaceReq.angle = fval;
 		JsonGetStr(json, "template", g_wbPlaceReq.name, sizeof(g_wbPlaceReq.name));
 		JsonGetStr(json, "team",     g_wbPlaceReq.team, sizeof(g_wbPlaceReq.team));
+		JsonGetInt(json, "scorchType", &g_wbPlaceReq.scorchType);
+		if (JsonGetFloat(json, "radius", &fval)) g_wbPlaceReq.radius = fval;
 		int ok = (int)SendMessage(hwnd, WM_WB_PLACE_OBJECT_PIPE, 0, 0);
 		_snprintf(responseBuf, responseBufLen, "{\"ok\":%s}", ok ? "true" : "false");
 		return true;

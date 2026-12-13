@@ -487,6 +487,9 @@ struct WbPlaceReq {
 	char  name[64];       // waypoint name OR object template name
 	char  team[64];       // owner team (empty = "team")
 	char  pathLabel[64];  // waypoint path label (optional, assigned to waypointPathLabel1)
+	// TheSuperHackers @feature Nemellud 14/12/2026 WorldBuilder: a scorch mark is placed like an object
+	int   scorchType;     // template "Scorch" only: 0..SCORCH_COUNT-1, as the scorch tool's list
+	float radius;         // template "Scorch" only: world units; 0 means the scorch tool's default
 };
 
 struct WbLinkReq {
