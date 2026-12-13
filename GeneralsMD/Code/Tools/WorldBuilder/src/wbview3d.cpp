@@ -1734,6 +1734,39 @@ AsciiString WbView3d::getModelNameAndScale(MapObject *pMapObj, Real *scale, Body
 }
 
 // ----------------------------------------------------------------------------
+// TheSuperHackers @bugfix Nemellud 13/12/2026 WorldBuilder: redraw an object whose damage changed
+//
+// The model of an object is chosen once, when its render object is made. Placing an object and then
+// setting its health (the pipe's set_prop, which place/objects uses) left the pristine model standing
+// until the map was loaded again: a building at 9% looked whole here and was a burnt shell in the game.
+BodyDamageType WbView3d::damageStateOf(MapObject *pMapObj)
+{
+	Bool exists = false;
+	Int health = 100;
+	if (pMapObj && pMapObj->getProperties())
+		health = pMapObj->getProperties()->getInt(TheKey_objectInitialHealth, &exists);
+	Real ratio = health/100.0;
+	if (ratio > TheGlobalData->m_unitDamagedThresh)
+		return BODY_PRISTINE;
+	if (ratio > TheGlobalData->m_unitReallyDamagedThresh)
+		return BODY_DAMAGED;
+	if (ratio > 0.0f)
+		return BODY_REALLYDAMAGED;
+	return BODY_RUBBLE;
+}
+
+Bool WbView3d::isModelStale(MapObject *pMapObj)
+{
+	if (!pMapObj) return false;
+	RenderObjClass *robj = pMapObj->getRenderObj();
+	if (!robj || !robj->Get_Name()) return false;
+	Real scale = 1.0f;
+	AsciiString want = getModelNameAndScale(pMapObj, &scale, damageStateOf(pMapObj));
+	if (want.isEmpty() || strncmp(want.str(), "No ", 3) == 0) return false;
+	return _stricmp(want.str(), robj->Get_Name()) != 0;
+}
+
+// ----------------------------------------------------------------------------
 void WbView3d::invalObjectInView(MapObject *pMapObjIn)
 {
 	++m_updateCount;
@@ -1835,25 +1868,7 @@ void WbView3d::invalObjectInView(MapObject *pMapObjIn)
 				}
 			}
 		}
-		Int health = 100;
-		health = pMapObj->getProperties()->getInt(TheKey_objectInitialHealth, &exists);
-		Real ratio = health/100.0;
-		if (ratio > TheGlobalData->m_unitDamagedThresh)
-		{
-			curDamageState = BODY_PRISTINE;
-		}
-		else if (ratio > TheGlobalData->m_unitReallyDamagedThresh)
-		{
-			curDamageState = BODY_DAMAGED;
-		}
-		else if (ratio > 0.0f)
-		{
-			curDamageState = BODY_REALLYDAMAGED;
-		}
-		else
-		{
-			curDamageState = BODY_RUBBLE;
-		}
+		curDamageState = damageStateOf(pMapObj);
 
 
 		if (!renderObj) {

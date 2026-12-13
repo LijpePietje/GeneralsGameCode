@@ -79,6 +79,7 @@ extern char g_wbDelObjResult[128];
 #include "Common/ThingFactory.h"
 #include "Common/ThingTemplate.h"
 #include "CUndoable.h"
+#include "rendobj.h"
 
 /////////////////////////////////////////////////////////////////////////////
 // CMainFrame
@@ -2197,6 +2198,14 @@ LRESULT CMainFrame::OnWbObjGetProps(WPARAM wParam, LPARAM lParam)
 	bool isUnit = tmpl && (tmpl->isKindOf(KINDOF_INFANTRY) || tmpl->isKindOf(KINDOF_VEHICLE) || tmpl->isKindOf(KINDOF_HERO));
 	bool isStructure = tmpl && tmpl->isKindOf(KINDOF_STRUCTURE);
 
+	// TheSuperHackers @feature Nemellud 13/12/2026 WorldBuilder: say which model the view drew
+	//
+	// The view picks a model per object from its condition state (damage from the initial health,
+	// night, snow). Whether the editor shows what the game shows can only be judged against the
+	// model it actually chose and the damage thresholds it used, not against what we expect.
+	RenderObjClass* robj = sel->getRenderObj();
+	const char* renderModel = (robj && robj->Get_Name()) ? robj->Get_Name() : "";
+
 	_snprintf(buf, maxLen,
 		"{\"ok\":true,\"type\":\"object\","
 		"\"templateName\":\"%s\","
@@ -2208,7 +2217,8 @@ LRESULT CMainFrame::OnWbObjGetProps(WPARAM wParam, LPARAM lParam)
 		"\"enabled\":%s,\"indestructible\":%s,"
 		"\"unsellable\":%s,\"targetable\":%s,"
 		"\"powered\":%s,\"selectable\":%s,\"aiRecruitable\":%s,"
-		"\"isUnit\":%s,\"isStructure\":%s}",
+		"\"isUnit\":%s,\"isStructure\":%s,"
+		"\"renderModel\":\"%s\",\"damagedThresh\":%.3f,\"reallyDamagedThresh\":%.3f}",
 		tmpl ? tmpl->getName().str() : "",
 		wx, wy, wz, angleDeg,
 		DSTR(TheKey_originalOwner), DSTR(TheKey_objectName), DSTR(TheKey_objectScriptAttachment),
@@ -2218,7 +2228,8 @@ LRESULT CMainFrame::OnWbObjGetProps(WPARAM wParam, LPARAM lParam)
 		DBOOL(TheKey_objectEnabled), DBOOL(TheKey_objectIndestructible),
 		DBOOL(TheKey_objectUnsellable), DBOOL(TheKey_objectTargetable),
 		DBOOL(TheKey_objectPowered), DBOOL(TheKey_objectSelectable), DBOOL(TheKey_objectRecruitableAI),
-		isUnit ? "true" : "false", isStructure ? "true" : "false"
+		isUnit ? "true" : "false", isStructure ? "true" : "false",
+		renderModel, TheGlobalData->m_unitDamagedThresh, TheGlobalData->m_unitReallyDamagedThresh
 	);
 
 #undef DSTR
@@ -2238,6 +2249,7 @@ LRESULT CMainFrame::OnWbObjSetProp(WPARAM, LPARAM lParam)
 	CWorldBuilderDoc* pDoc = (CWorldBuilderDoc*)GetActiveDocument();
 	WbView3d* p3View = WbView3d::s_instance;
 	bool needViewRefresh = false;
+	bool modelStale = false;
 
 	// wx/wy: move all selected objects together via ModifyObjectUndoable
 	if ((strcmp(key, "wx") == 0 || strcmp(key, "wy") == 0) && pDoc) {
@@ -2322,6 +2334,7 @@ LRESULT CMainFrame::OnWbObjSetProp(WPARAM, LPARAM lParam)
 			}
 		} else if (strcmp(key, "health") == 0) {
 			if (MF_JsonGetInt(json, "value", &ival)) d->setInt(TheKey_objectInitialHealth, ival);
+			if (p3View && p3View->isModelStale(p)) modelStale = true;
 		} else if (strcmp(key, "maxHP") == 0) {
 			if (MF_JsonGetInt(json, "value", &ival)) d->setInt(TheKey_objectMaxHPs, ival);
 		} else if (strcmp(key, "aggressiveness") == 0) {
@@ -2330,8 +2343,10 @@ LRESULT CMainFrame::OnWbObjSetProp(WPARAM, LPARAM lParam)
 			if (MF_JsonGetInt(json, "value", &ival)) d->setInt(TheKey_objectVeterancy, ival);
 		} else if (strcmp(key, "weather") == 0) {
 			if (MF_JsonGetInt(json, "value", &ival)) d->setInt(TheKey_objectWeather, ival);
+			if (p3View && p3View->isModelStale(p)) modelStale = true;
 		} else if (strcmp(key, "time") == 0) {
 			if (MF_JsonGetInt(json, "value", &ival)) d->setInt(TheKey_objectTime, ival);
+			if (p3View && p3View->isModelStale(p)) modelStale = true;
 		} else if (strcmp(key, "enabled") == 0) {
 			if (MF_JsonGetBool(json, "value", &bval)) d->setBool(TheKey_objectEnabled, bval);
 		} else if (strcmp(key, "indestructible") == 0) {
@@ -2347,6 +2362,15 @@ LRESULT CMainFrame::OnWbObjSetProp(WPARAM, LPARAM lParam)
 		} else if (strcmp(key, "aiRecruitable") == 0) {
 			if (MF_JsonGetBool(json, "value", &bval)) d->setBool(TheKey_objectRecruitableAI, bval);
 		}
+	}
+
+	// TheSuperHackers @bugfix Nemellud 13/12/2026 WorldBuilder: health, weather and time choose the
+	// model (damaged, snow, night), which is only picked when the render object is made. Remake them the
+	// way the editor's own property dialog does (ModifyObjectUndoable), and only when the model changes.
+	if (modelStale && p3View) {
+		p3View->resetRenderObjects();
+		p3View->invalObjectInView(nullptr);
+		needViewRefresh = true;
 	}
 
 	if (needViewRefresh && pDoc) pDoc->updateAllViews();

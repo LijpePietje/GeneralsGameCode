@@ -323,6 +323,12 @@ public:
 
 	AsciiString getModelNameAndScale(MapObject *pMapObj, Real *scale, BodyDamageType curDamageState);
 
+	// TheSuperHackers @bugfix Nemellud 13/12/2026 WorldBuilder: redraw an object whose damage changed
+	/// The damage state the game gives an object for its initial health (thresholds from GameData.ini).
+	static BodyDamageType damageStateOf(MapObject *pMapObj);
+	/// True when the model drawn for the object is not the one its health, weather and time now call for.
+	Bool isModelStale(MapObject *pMapObj);
+
 	virtual Int getPickPixels() override {return m_pickPixels;}
 	virtual Bool viewToDocCoordZ(CPoint curPt, Coord3D *newPt, Real Z) override;
 public:
