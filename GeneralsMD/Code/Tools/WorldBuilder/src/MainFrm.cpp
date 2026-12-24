@@ -1733,6 +1733,21 @@ LRESULT CMainFrame::OnWbGetTexturemap(WPARAM wParam, LPARAM lParam)
 	return 0;
 }
 
+// The five values of a point light as JSON fields, colours as [red, green, blue] from 0 to 255.
+static int writeLightProps(char* buf, int maxLen, MapObject* light)
+{
+	Dict* d = light->getProperties();
+	Bool exists;
+	const Int amb = d->getInt(TheKey_lightAmbientColor, &exists);
+	const Int dif = d->getInt(TheKey_lightDiffuseColor, &exists);
+	return _snprintf(buf, maxLen,
+		"\"height\":%.2f,\"innerRadius\":%.2f,\"outerRadius\":%.2f,\"ambient\":[%d,%d,%d],\"diffuse\":[%d,%d,%d]",
+		d->getReal(TheKey_lightHeightAboveTerrain, &exists),
+		d->getReal(TheKey_lightInnerRadius, &exists), d->getReal(TheKey_lightOuterRadius, &exists),
+		(amb >> 16) & 0xff, (amb >> 8) & 0xff, amb & 0xff,
+		(dif >> 16) & 0xff, (dif >> 8) & 0xff, dif & 0xff);
+}
+
 // TheSuperHackers @feature Nemellud 25/05/2026 EmbeddedMode: return all map objects as JSON for pipe
 LRESULT CMainFrame::OnWbGetObjects(WPARAM wParam, LPARAM lParam)
 {
@@ -1751,7 +1766,7 @@ LRESULT CMainFrame::OnWbGetObjects(WPARAM wParam, LPARAM lParam)
 
 	for (MapObject* pObj = MapObject::getFirstMapObject(); pObj; pObj = pObj->getNext()) {
 		if (pObj->isWaypoint()) continue;
-		if (pos >= maxLen - 256) break;
+		if (pos >= maxLen - 512) break;
 		const Coord3D* loc = pObj->getLocation();
 		const Dict* d = pObj->getProperties();
 		Int flags = pObj->getFlags();
@@ -1778,7 +1793,7 @@ LRESULT CMainFrame::OnWbGetObjects(WPARAM wParam, LPARAM lParam)
 			if (exists) strncpy(owner, ownerStr.str(), sizeof(owner) - 1);
 		}
 		pos += _snprintf(buf + pos, maxLen - pos,
-			"%s{\"name\":\"%s\",\"objectName\":\"%s\",\"wx\":%.1f,\"wy\":%.1f,\"angle\":%.1f,\"team\":\"%s\",\"selected\":%s,\"flags\":%d}",
+			"%s{\"name\":\"%s\",\"objectName\":\"%s\",\"wx\":%.1f,\"wy\":%.1f,\"angle\":%.1f,\"team\":\"%s\",\"selected\":%s,\"flags\":%d",
 			first ? "" : ",",
 			name,
 			objName,
@@ -1787,6 +1802,15 @@ LRESULT CMainFrame::OnWbGetObjects(WPARAM wParam, LPARAM lParam)
 			owner,
 			pObj->isSelected() ? "true" : "false",
 			flags);
+		// TheSuperHackers @feature Nemellud 24/12/2026 WorldBuilder: a point light carries its values in
+		// the list itself. Two lights may stand on one spot (a wide glow and a small core), and then
+		// selecting by place reaches only one of them.
+		if (pObj->isLight()) {
+			buf[pos++] = ',';
+			pos += writeLightProps(buf + pos, maxLen - pos, pObj);
+		}
+		buf[pos++] = '}';
+		buf[pos] = '\0';
 		first = false;
 	}
 	if (pos < maxLen - 2) { buf[pos++] = ']'; buf[pos++] = '}'; buf[pos] = '\0'; }
@@ -2201,6 +2225,15 @@ LRESULT CMainFrame::OnWbObjGetProps(WPARAM wParam, LPARAM lParam)
 			"{\"ok\":true,\"type\":\"scorch\",\"templateName\":\"Scorch\","
 			"\"wx\":%.2f,\"wy\":%.2f,\"scorchType\":%d,\"radius\":%.2f}",
 			wx, wy, DINT(TheKey_scorchType), d ? d->getReal(TheKey_objectRadius, &exists) : 0.f);
+		return 0;
+	}
+
+	// TheSuperHackers @feature Nemellud 24/12/2026 WorldBuilder: read back a point light
+	if (sel->isLight()) {
+		int n = _snprintf(buf, maxLen,
+			"{\"ok\":true,\"type\":\"light\",\"templateName\":\"%s\",\"wx\":%.2f,\"wy\":%.2f,", sel->getName().str(), wx, wy);
+		n += writeLightProps(buf + n, maxLen - n, sel);
+		_snprintf(buf + n, maxLen - n, "}");
 		return 0;
 	}
 
@@ -2758,6 +2791,28 @@ LRESULT CMainFrame::OnWbPlaceObject(WPARAM, LPARAM)
 		AddObjectUndoable* pUndoScorch = new AddObjectUndoable(pDoc, pScorch);
 		pDoc->AddAndDoUndoable(pUndoScorch);
 		REF_PTR_RELEASE(pUndoScorch);
+		return 1;
+	}
+	// TheSuperHackers @feature Nemellud 24/12/2026 WorldBuilder: place a point light
+	//
+	// EA took the light out of the object list ("Lights are not working right now", ObjectOptions.cpp),
+	// but the game and this view still read it. The z must lie just under 0: the game takes a z of 0 or
+	// more as a real height and then hangs the light under the ground (W3DTerrainVisual.cpp).
+	// Neither lights the ground with an inner radius under 0.1 (BaseHeightMap.cpp, doTheLight).
+	if (templateName == "*Lights/Light") {
+		if (r.innerRadius < 0.1f || r.outerRadius <= r.innerRadius || r.lightHeight < 0.0f) return 0;
+		loc.z = -0.01f;
+		MapObject* pLight = newInstance(MapObject)(loc, templateName, 0, 0, nullptr, nullptr);
+		Dict* props = pLight->getProperties();
+		pLight->setIsLight();
+		props->setReal(TheKey_lightHeightAboveTerrain, r.lightHeight);
+		props->setReal(TheKey_lightInnerRadius, r.innerRadius);
+		props->setReal(TheKey_lightOuterRadius, r.outerRadius);
+		props->setInt(TheKey_lightAmbientColor, r.ambient);
+		props->setInt(TheKey_lightDiffuseColor, r.diffuse);
+		AddObjectUndoable* pUndoLight = new AddObjectUndoable(pDoc, pLight);
+		pDoc->AddAndDoUndoable(pUndoLight);
+		REF_PTR_RELEASE(pUndoLight);
 		return 1;
 	}
 	const ThingTemplate* tt = TheThingFactory->findTemplate(templateName);

@@ -55,7 +55,8 @@
 //=============================================================================
 WBHeightMap::WBHeightMap() :
 	m_drawEntireMap(false),
-	m_flattenHeights(false)
+	m_flattenHeights(false),
+	m_needRelight(true)
 {
 }
 
@@ -72,6 +73,7 @@ void WBHeightMap::setFlattenHeights(Bool flat)
 		m_originX = 0;
 		m_originY = 0;
  		updateBlock(0, 0, m_x-1, m_y-1, m_map, nullptr);
+		m_needRelight = true;
 #endif
 	}
 }
@@ -79,12 +81,22 @@ void WBHeightMap::setFlattenHeights(Bool flat)
 // TheSuperHackers @feature Nemellud 11/06/2026 EmbeddedMode: rebuild the whole terrain so a lighting
 // change re-lights every vertex immediately. This is the same updateBlock path setFlattenHeights runs
 // on a 2D/3D toggle (which is why toggling used to be the only way to see a lighting edit apply).
-void WBHeightMap::forceRelight()
+void WBHeightMap::forceRelight(RefRenderObjListIterator *pLightsIterator)
 {
 #ifndef USE_FLAT_HEIGHT_MAP
 	m_needFullUpdate = true;
-	updateBlock(0, 0, m_x-1, m_y-1, m_map, nullptr);
+	updateBlock(0, 0, m_x-1, m_y-1, m_map, pLightsIterator);
+	m_needRelight = false;
 #endif
+}
+
+// TheSuperHackers @bugfix Nemellud 24/12/2026 WorldBuilder: after a lost device the base class refills
+// the terrain without point lights and leaves the rest to updateCenter(), which returns early when the
+// whole map is drawn - as the editor does.
+void WBHeightMap::ReAcquireResources()
+{
+	HeightMapRenderObjClass::ReAcquireResources();
+	m_needRelight = true;
 }
 
 // THE_Z is just above the water plane, so the flattened terrain doesn't draw

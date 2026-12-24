@@ -1335,6 +1335,11 @@ bool WbPipeServer::DispatchCommand(const char* json, HWND hwnd,
 		JsonGetStr(json, "team",     g_wbPlaceReq.team, sizeof(g_wbPlaceReq.team));
 		JsonGetInt(json, "scorchType", &g_wbPlaceReq.scorchType);
 		if (JsonGetFloat(json, "radius", &fval)) g_wbPlaceReq.radius = fval;
+		if (JsonGetFloat(json, "lightHeight", &fval)) g_wbPlaceReq.lightHeight = fval;
+		if (JsonGetFloat(json, "innerRadius", &fval)) g_wbPlaceReq.innerRadius = fval;
+		if (JsonGetFloat(json, "outerRadius", &fval)) g_wbPlaceReq.outerRadius = fval;
+		JsonGetInt(json, "ambient", &g_wbPlaceReq.ambient);
+		JsonGetInt(json, "diffuse", &g_wbPlaceReq.diffuse);
 		int ok = (int)SendMessage(hwnd, WM_WB_PLACE_OBJECT_PIPE, 0, 0);
 		_snprintf(responseBuf, responseBufLen, "{\"ok\":%s}", ok ? "true" : "false");
 		return true;

@@ -45,11 +45,21 @@ public:
 	void setFlattenHeights(Bool flat);
 	// TheSuperHackers @feature Nemellud 11/06/2026 EmbeddedMode: force a full terrain rebuild so a
 	// lighting change re-lights every vertex now (same path setFlattenHeights uses on a view toggle).
-	void forceRelight();
+	//
+	// TheSuperHackers @bugfix Nemellud 24/12/2026 WorldBuilder: the point lights of the map go along.
+	// The rebuild used to run without them, which wiped every light pool off the ground.
+	void forceRelight(RefRenderObjListIterator *pLightsIterator);
+
+	// Some rebuilds have no light list at hand (the view toggle, a lost device). Those only note that
+	// the ground lacks its point lights; WbView3d::redraw() then calls forceRelight() once.
+	void markRelight() {m_needRelight = true;}
+	Bool needsRelight() const {return m_needRelight;}
+	virtual void ReAcquireResources() override;
 
 protected:
 	void flattenHeights();
 protected:
 	Bool m_drawEntireMap;
 	Bool m_flattenHeights;
+	Bool m_needRelight;	///< the ground was rebuilt without the map's point lights
 };

@@ -886,6 +886,7 @@ WbView3d::WbView3d() :
 	m_theta(0.0),
 	m_time(0),
 	m_updateCount(0),
+	m_lightSignature(0),
 	m_needToLoadRoads(0),
 	m_timer(0),
 	m_drawObject(nullptr),
@@ -1398,7 +1399,8 @@ void WbView3d::refreshLightingNow()
 		// staticLightingChanged() alone only flags m_needFullUpdate; the deferred redraw path did not
 		// re-light the terrain in embedded mode. forceRelight() runs the full updateBlock rebuild now.
 		m_heightMapRenderObj->staticLightingChanged();
-		m_heightMapRenderObj->forceRelight();
+		RefRenderObjListIterator lightListIt(&m_lightList);
+		m_heightMapRenderObj->forceRelight(&lightListIt);
 	}
 	invalObjectInView(nullptr);
 	Invalidate(false);
@@ -1485,6 +1487,13 @@ void WbView3d::updateLights()
 
 	}
 
+	// TheSuperHackers @bugfix Nemellud 24/12/2026 WorldBuilder: note when the set of lights changed
+	//
+	// The ground is lit when its vertices are written, so adding, removing or moving a light shows only
+	// after a rebuild. updateLights() runs on every general refresh, also between brush strokes, so the
+	// rebuild is asked for only when a light really differs from the last time.
+	UnsignedInt signature = 0;
+
 	MapObject *pMapObj = MapObject::getFirstMapObject();
 	while (pMapObj && m_heightMapRenderObj) {
 		if (pMapObj->isLight()) {
@@ -1515,12 +1524,29 @@ void WbView3d::updateLights()
 
 			lightP->Set_Far_Attenuation_Range(lightInnerRadius, lightOuterRadius);
 
+			const Real parts[] = {
+				loc.x, loc.y, loc.z + lightHeightAboveTerrain, lightInnerRadius, lightOuterRadius,
+				lightAmbientColor.red, lightAmbientColor.green, lightAmbientColor.blue,
+				lightDiffuseColor.red, lightDiffuseColor.green, lightDiffuseColor.blue
+			};
+			const UnsignedByte *bytes = (const UnsignedByte *)parts;
+			UnsignedInt hash = 2166136261u;	// FNV-1a
+			for (size_t b = 0; b < sizeof(parts); b++) {
+				hash = (hash ^ bytes[b]) * 16777619u;
+			}
+			signature += hash;	// a sum, so the order in the object list does not matter
+
 			m_lightList.Add(lightP);
  			m_scene->Add_Render_Object(lightP);
 			pMapObj->setRenderObj(lightP);
 			REF_PTR_RELEASE( lightP );
 		}
 		pMapObj = pMapObj->getNext();
+	}
+
+	if (m_heightMapRenderObj && signature != m_lightSignature) {
+		m_lightSignature = signature;
+		m_heightMapRenderObj->markRelight();
 	}
 
 	--m_updateCount;
@@ -2104,6 +2130,10 @@ void WbView3d::invalObjectInView(MapObject *pMapObjIn)
 		if (tTemplate && tTemplate->isKindOf(KINDOF_OPTIMIZED_TREE)) {
 			updateAllTrees = true;
 		}
+		// TheSuperHackers @bugfix Nemellud 24/12/2026 WorldBuilder: undoing the placement of a light
+		if (pMapObjIn->isLight()) {
+			isLight = true;
+		}
 	}
 	if (!found && pMapObjIn && pMapObjIn->getRenderObj()) {
 		if( m_showShadows ) {
@@ -2620,6 +2650,9 @@ void WbView3d::redraw()
 		Int curTicks = GetTickCount();
 		RefRenderObjListIterator lightListIt(&m_lightList);
 		m_heightMapRenderObj->updateCenter(m_camera, &m_cameraTarget, &lightListIt);
+		if (m_heightMapRenderObj->needsRelight()) {
+			m_heightMapRenderObj->forceRelight(&lightListIt);
+		}
 		m_heightMapRenderObj->On_Frame_Update();
 		--m_updateCount;
 

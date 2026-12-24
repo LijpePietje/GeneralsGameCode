@@ -192,6 +192,7 @@ private:
 	static Bool							m_showEffects;
 	static Bool							m_effectsWanted;
 	RefRenderObjListClass		m_lightList;
+	UnsignedInt							m_lightSignature;	///< the lights updateLights() saw last; 0 = none
 	LayerClass							*m_layer;
 	LayerClass							*m_buildLayer;
 	IntersectionClass				*m_intersector;

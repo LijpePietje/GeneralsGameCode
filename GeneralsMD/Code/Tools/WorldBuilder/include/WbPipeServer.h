@@ -490,6 +490,12 @@ struct WbPlaceReq {
 	// TheSuperHackers @feature Nemellud 14/12/2026 WorldBuilder: a scorch mark is placed like an object
 	int   scorchType;     // template "Scorch" only: 0..SCORCH_COUNT-1, as the scorch tool's list
 	float radius;         // template "Scorch" only: world units; 0 means the scorch tool's default
+	// TheSuperHackers @feature Nemellud 24/12/2026 WorldBuilder: a point light is placed like an object
+	float lightHeight;    // template "*Lights/Light" only, as the four below: world units above the ground
+	float innerRadius;    // full light up to here
+	float outerRadius;    // no light from here on
+	int   ambient;        // 0xRRGGBB
+	int   diffuse;        // 0xRRGGBB
 };
 
 struct WbLinkReq {
