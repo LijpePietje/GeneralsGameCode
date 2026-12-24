@@ -1970,8 +1970,12 @@ void WbView3d::invalObjectInView(MapObject *pMapObjIn)
 	Bool isRoad = false;
 	Bool isLight = false;
 	Bool isScorch = false;
-	if (pMapObjIn == nullptr)
+	if (pMapObjIn == nullptr) {
 		isScorch = true;
+		// TheSuperHackers @bugfix Nemellud 24/12/2026 WorldBuilder: a new map without lights is built while
+		// the list still holds those of the map before it, and nothing on it would ask for an update.
+		isLight = !m_lightList.Is_Empty();
+	}
 	MapObject *pMapObj;
 	for (pMapObj = MapObject::getFirstMapObject(); pMapObj; pMapObj = pMapObj->getNext())
 	{
