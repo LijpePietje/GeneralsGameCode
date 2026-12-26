@@ -26,6 +26,7 @@
 #include "WorldBuilderDoc.h"
 #include "Common/GlobalData.h"
 #include "wbview3d.h"
+#include "W3DDevice/GameClient/W3DShadow.h"
 
 /////////////////////////////////////////////////////////////////////////////
 /// GlobalLightOptions dialog trivial constructor - Create does the real work.
@@ -469,6 +470,10 @@ void GlobalLightOptions::resetLightingToDefaults()
 	TheWritableGlobalData->m_terrainObjectsLighting[4][2].lightPos.x = 0.00f;
 	TheWritableGlobalData->m_terrainObjectsLighting[4][2].lightPos.y = 0.00f;
 	TheWritableGlobalData->m_terrainObjectsLighting[4][2].lightPos.z = -1.00f;
+
+	// TheSuperHackers @bugfix Nemellud 26/12/2026 The shadow color is saved with the lighting of a map, so it resets with it.
+	if (TheW3DShadowManager)
+		TheW3DShadowManager->setShadowColor(0x7fa0a0a0); // the value of the W3DShadowManager constructor
 
 	WbView3d * pView = CWorldBuilderDoc::GetActive3DView();
 	if (pView) {

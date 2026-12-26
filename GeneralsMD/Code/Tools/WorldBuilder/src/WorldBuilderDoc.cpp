@@ -47,6 +47,7 @@
 
 #include "Compression.h"
 #include "CUndoable.h"
+#include "GlobalLightOptions.h"
 // TheSuperHackers @feature Nemellud 06/06/2026 EmbeddedMode: pipe-driven new map / resize
 #include "WbPipeServer.h"
 #include "LayersList.h"
@@ -1338,6 +1339,13 @@ BOOL CWorldBuilderDoc::OnNewDocument()
 			return(false);
 		}
 	}
+	// TheSuperHackers @bugfix Nemellud 26/12/2026 The light, time of day and shadow color live in global data, so a new
+	// map kept those of the previously opened map. The first document keeps what GameData.ini set.
+	if (!firstTime) {
+		TheWritableGlobalData->setTimeOfDay(TIME_OF_DAY_AFTERNOON);
+		GlobalLightOptions::resetLightingToDefaults();
+	}
+
 	REF_PTR_RELEASE(m_heightMap);
 	REF_PTR_RELEASE(m_undoList);
 	m_curRedo = 0;
