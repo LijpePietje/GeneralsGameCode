@@ -4512,6 +4512,8 @@ LRESULT CMainFrame::OnWbPlaceRoad(WPARAM, LPARAM lp)
 	MF_JsonGetFloat(json, "x2", &x2); MF_JsonGetFloat(json, "y2", &y2);
 	MF_JsonGetStr(json, "type", roadType, sizeof(roadType));
 	MF_JsonGetInt(json, "corner", &corner);
+	int join = 0;
+	MF_JsonGetInt(json, "join", &join);
 	delete[] json;
 
 	CWorldBuilderDoc* pDoc = (CWorldBuilderDoc*)GetActiveDocument();
@@ -4532,6 +4534,10 @@ LRESULT CMainFrame::OnWbPlaceRoad(WPARAM, LPARAM lp)
 	} else if (corner == 2) {
 		pNew1->setFlag(FLAG_ROAD_CORNER_TIGHT); pNew2->setFlag(FLAG_ROAD_CORNER_TIGHT);
 	}
+	// TheSuperHackers @feature Nemellud 26/12/2026 EmbeddedMode: the "Add end cap and/or Join to different
+	// road" option per end: bit 1 is the first point, bit 2 the second.
+	if (join & 1) pNew1->setFlag(FLAG_ROAD_JOIN);
+	if (join & 2) pNew2->setFlag(FLAG_ROAD_JOIN);
 	pNew1->getProperties()->setAsciiString(TheKey_originalOwner, "team");
 	pNew2->getProperties()->setAsciiString(TheKey_originalOwner, "team");
 	pNew1->setNextMap(pNew2);
@@ -4561,11 +4567,12 @@ LRESULT CMainFrame::OnWbListRoads(WPARAM wParam, LPARAM lParam)
 		const Coord3D* l2 = p2->getLocation();
 		if (!first && pos < maxLen - 2) buf[pos++] = ',';
 		pos += _snprintf(buf + pos, maxLen - pos,
-			"{\"type\":\"%s\",\"x1\":%.1f,\"y1\":%.1f,\"x2\":%.1f,\"y2\":%.1f,\"flags\":%d}",
+			"{\"type\":\"%s\",\"x1\":%.1f,\"y1\":%.1f,\"x2\":%.1f,\"y2\":%.1f,\"flags\":%d,\"join\":%d}",
 			p->getName().str(),
 			l1 ? l1->x : 0.f, l1 ? l1->y : 0.f,
 			l2 ? l2->x : 0.f, l2 ? l2->y : 0.f,
-			(int)p->getFlags());
+			(int)p->getFlags(),
+			(p->getFlag(FLAG_ROAD_JOIN) ? 1 : 0) | (p2->getFlag(FLAG_ROAD_JOIN) ? 2 : 0));
 		first = false;
 	}
 	if (pos < maxLen - 2) { buf[pos++] = ']'; buf[pos++] = '}'; buf[pos] = '\0'; }
