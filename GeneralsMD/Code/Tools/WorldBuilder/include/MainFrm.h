@@ -207,6 +207,7 @@ public:
 protected:
 	afx_msg LRESULT OnWbGetHeightmap(WPARAM wParam, LPARAM lParam);
 	afx_msg LRESULT OnWbGetTexturemap(WPARAM wParam, LPARAM lParam);
+	afx_msg LRESULT OnWbGetImpassable(WPARAM wParam, LPARAM lParam);
 	afx_msg LRESULT OnWbGetObjects(WPARAM wParam, LPARAM lParam);
 	afx_msg LRESULT OnWbGetWaypoints(WPARAM wParam, LPARAM lParam);
 	afx_msg LRESULT OnWbGetTriggers(WPARAM wParam, LPARAM lParam);

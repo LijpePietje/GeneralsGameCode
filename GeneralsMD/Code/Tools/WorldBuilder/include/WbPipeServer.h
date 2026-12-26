@@ -457,6 +457,9 @@ struct WbCameraGotoReq { float wx, wy, angleDeg; };
 // TheSuperHackers @bugfix Nemellud 11/12/2026 EmbeddedMode: draw the 3D view now. Sent by view_wake once
 // the display is on again, so the screenshot that follows shows a frame from after the wait.
 #define WM_WB_VIEW_WAKE         (WM_USER + 228)  // sync: no parameters; returns 1 when there is a 3D view
+// TheSuperHackers @feature Nemellud 26/12/2026 EmbeddedMode: read back the per-cell impassable mark, so a
+// builder outside the editor knows which land was closed by hand and not only which land is steep.
+#define WM_WB_GET_IMPASSABLE    (WM_USER + 229)  // sync, large buf: wParam=bufLen, lParam=char* buf
 // GUID_CONSOLE_DISPLAY_STATE (0 off, 1 on, 2 dimmed), spelled out so no extra library is needed for it.
 static const GUID WB_GUID_CONSOLE_DISPLAY_STATE =
 	{ 0x6fe69556, 0x704a, 0x47a0, { 0x8f, 0x24, 0xc2, 0x8d, 0x93, 0x6f, 0xda, 0x47 } };

@@ -1553,6 +1553,11 @@ bool WbPipeServer::DispatchCommand(const char* json, HWND hwnd,
 		return true;
 	}
 
+	if (strcmp(cmd, "map_get_impassable") == 0) {
+		SendMessage(hwnd, WM_WB_GET_IMPASSABLE, (WPARAM)responseBufLen, (LPARAM)responseBuf);
+		return true;
+	}
+
 	if (strcmp(cmd, "map_get_texturemap") == 0) {
 		char mode[16] = "blended";
 		JsonGetStr(json, "mode", mode, sizeof(mode));

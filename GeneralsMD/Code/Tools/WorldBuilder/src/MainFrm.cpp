@@ -152,6 +152,7 @@ BEGIN_MESSAGE_MAP(CMainFrame, CFrameWnd)
 	ON_MESSAGE(WM_WB_GLUE_ZORDER,     OnWbGlueZOrder)
 	ON_MESSAGE(WM_WB_GET_HEIGHTMAP,   OnWbGetHeightmap)
 	ON_MESSAGE(WM_WB_GET_TEXTUREMAP,  OnWbGetTexturemap)
+	ON_MESSAGE(WM_WB_GET_IMPASSABLE,  OnWbGetImpassable)
 	ON_MESSAGE(WM_WB_GET_OBJECTS,     OnWbGetObjects)
 	ON_MESSAGE(WM_WB_GET_WAYPOINTS,   OnWbGetWaypoints)
 	ON_MESSAGE(WM_WB_GET_TRIGGERS,    OnWbGetTriggers)
@@ -1730,6 +1731,40 @@ LRESULT CMainFrame::OnWbGetTexturemap(WPARAM wParam, LPARAM lParam)
 		}
 	}
 	if (pos < maxLen - 2) { buf[pos++] = ']'; buf[pos++] = '}'; buf[pos] = '\0'; }
+	return 0;
+}
+
+// TheSuperHackers @feature Nemellud 26/12/2026 EmbeddedMode: return the impassable mark of every cell for the
+// pipe, one character per cell ('1' closed, '0' open), row by row with the border included. This is the flag
+// the map file stores: steep cells and cells marked with the "impassable" painting alike.
+LRESULT CMainFrame::OnWbGetImpassable(WPARAM wParam, LPARAM lParam)
+{
+	char* buf = (char*)lParam;
+	int   maxLen = (int)wParam;
+	if (!buf || maxLen < 128) return 0;
+
+	CWorldBuilderDoc* pDoc = (CWorldBuilderDoc*)GetActiveDocument();
+	if (!pDoc || !pDoc->GetHeightMap()) {
+		_snprintf(buf, maxLen, "{\"ok\":false,\"error\":\"no map loaded\"}");
+		return 0;
+	}
+	WorldHeightMapEdit* pMap = pDoc->GetHeightMap();
+	int w = pMap->getXExtent();
+	int h = pMap->getYExtent();
+	if (maxLen < w * h + 128) {
+		_snprintf(buf, maxLen, "{\"ok\":false,\"error\":\"map too large to read back\"}");
+		return 0;
+	}
+
+	int pos = _snprintf(buf, maxLen, "{\"ok\":true,\"width\":%d,\"height\":%d,\"cells\":\"", w, h);
+	for (int y = 0; y < h; y++) {
+		for (int x = 0; x < w; x++) {
+			buf[pos++] = pMap->getCliffState(x, y) ? '1' : '0';
+		}
+	}
+	buf[pos++] = '"';
+	buf[pos++] = '}';
+	buf[pos] = '\0';
 	return 0;
 }
 
