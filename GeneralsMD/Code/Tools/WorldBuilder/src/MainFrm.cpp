@@ -1707,6 +1707,10 @@ LRESULT CMainFrame::OnWbGetHeightmap(WPARAM wParam, LPARAM lParam)
 }
 
 // TheSuperHackers @feature Nemellud 25/05/2026 EmbeddedMode: return texture class map as JSON array for pipe
+// TheSuperHackers @feature Nemellud 27/12/2026 With g_wbTexturemapBase set, a blended cell gives the class that
+// lies under its blend instead of -1.
+int g_wbTexturemapBase = 0;
+
 LRESULT CMainFrame::OnWbGetTexturemap(WPARAM wParam, LPARAM lParam)
 {
 	char* buf = (char*)lParam;
@@ -1727,7 +1731,7 @@ LRESULT CMainFrame::OnWbGetTexturemap(WPARAM wParam, LPARAM lParam)
 	for (int y = 0; y < h; y++) {
 		for (int x = 0; x < w; x++) {
 			if (pos >= maxLen - 16) { pos += _snprintf(buf + pos, maxLen - pos, "]}"); return 0; }
-			pos += _snprintf(buf + pos, maxLen - pos, first ? "%d" : ",%d", (int)pMap->getTextureClass(x, y));
+			pos += _snprintf(buf + pos, maxLen - pos, first ? "%d" : ",%d", (int)pMap->getTextureClass(x, y, g_wbTexturemapBase != 0));
 			first = false;
 		}
 	}

@@ -58,6 +58,7 @@ WbImpassableBlitReq g_wbImpassableBlitReq = {0,0,0,0,1,1,nullptr};
 // TheSuperHackers @feature Nemellud 07/12/2026 EmbeddedMode: camera_goto shared request
 WbCameraGotoReq g_wbCameraGotoReq = {0,0,0};
 extern int   g_wbScreenQuerySx;
+extern int   g_wbTexturemapBase;
 extern int   g_wbScreenQuerySy;
 
 // Resource IDs for WM_COMMAND dispatch
@@ -1566,9 +1567,8 @@ bool WbPipeServer::DispatchCommand(const char* json, HWND hwnd,
 	if (strcmp(cmd, "map_get_texturemap") == 0) {
 		char mode[16] = "blended";
 		JsonGetStr(json, "mode", mode, sizeof(mode));
-		int useBase = (strcmp(mode, "base") == 0) ? 1 : 0;
+		g_wbTexturemapBase = (strcmp(mode, "base") == 0) ? 1 : 0;
 		SendMessage(hwnd, WM_WB_GET_TEXTUREMAP, (WPARAM)responseBufLen, (LPARAM)responseBuf);
-		(void)useBase; // handler reads the full response buffer, mode encoded separately if needed
 		return true;
 	}
 
