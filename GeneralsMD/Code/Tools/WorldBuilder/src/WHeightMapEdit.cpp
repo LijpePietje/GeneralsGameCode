@@ -2747,7 +2747,9 @@ Bool WorldHeightMapEdit::adjustForTiling( TCliffInfo &cliffInfo, Real textureWid
 		cliffInfo.u1 = tmpCliff.u1 + offset;
 		cliffInfo.u2 = tmpCliff.u2 + offset;
 		cliffInfo.u3 = tmpCliff.u3 + offset;
-		if (maxU < -minU) {
+		// TheSuperHackers @bugfix Nemellud 27/12/2026 Also wrap when both sides are equal, as the push above does.
+		// Otherwise the cell reads left of its texture and draws black.
+		if (maxU <= -minU) {
 			cliffInfo.u0 += textureWidth;
 			cliffInfo.u1 += textureWidth;
 			cliffInfo.u2 += textureWidth;
