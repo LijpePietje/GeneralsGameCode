@@ -610,6 +610,11 @@ bool WbPipeServer::DispatchCommand(const char* json, HWND hwnd,
 		_snprintf(responseBuf, responseBufLen, r ? "{\"ok\":true}" : "{\"ok\":false,\"error\":\"no map\"}");
 		return (r != 0);
 	}
+	// TheSuperHackers @feature Nemellud 27/12/2026 EmbeddedMode: see WM_WB_MAP_MARK
+	if (strcmp(cmd, "map_mark") == 0) {
+		strncpy(responseBuf, json, responseBufLen - 1); responseBuf[responseBufLen - 1] = '\0';
+		return SendMessage(hwnd, WM_WB_MAP_MARK, (WPARAM)responseBufLen, (LPARAM)responseBuf) != 0;
+	}
 	// TheSuperHackers @feature Nemellud 05/12/2026 EmbeddedMode: see WM_WB_EDITOR_WARNINGS. Only reads:
 	// the flags stay set, so the user still gets the editor's own message on their next click.
 	if (strcmp(cmd, "editor_warnings") == 0) {

@@ -158,6 +158,7 @@ BEGIN_MESSAGE_MAP(CMainFrame, CFrameWnd)
 	ON_MESSAGE(WM_WB_GET_TRIGGERS,    OnWbGetTriggers)
 	ON_MESSAGE(WM_WB_GET_SEL_TRIGGER, OnWbGetSelTrigger)
 	ON_MESSAGE(WM_WB_MARK_MODIFIED,   OnWbMarkModified)
+	ON_MESSAGE(WM_WB_MAP_MARK,        OnWbMapMark)
 	ON_MESSAGE(WM_WB_CLIFF_ADJUST,    OnWbCliffAdjust)
 	ON_MESSAGE(WM_WB_EDITOR_WARNINGS, OnWbEditorWarnings)
 	ON_MESSAGE(WM_WB_GET_TEAMS,       OnWbGetTeams)
@@ -2156,6 +2157,39 @@ static bool MF_JsonGetStr(const char* json, const char* key, char* out, int outL
 	if (*p != '"') return false; ++p;
 	int i = 0; while (*p && *p != '"' && i < outLen-1) out[i++] = *p++;
 	out[i] = '\0'; return true;
+}
+
+// TheSuperHackers @feature Nemellud 27/12/2026 EmbeddedMode: the toolkit's line in the general data of the map, see
+// WM_WB_MAP_MARK. With "mark" in the request it is set, without it only read. Setting it does not mark the map
+// changed: the line goes along with a save, it is never a reason to save.
+LRESULT CMainFrame::OnWbMapMark(WPARAM wParam, LPARAM lParam)
+{
+	char* buf = (char*)lParam;
+	const int bufLen = (int)wParam;
+	if (!buf || bufLen < 1024) return 0;
+
+	CWorldBuilderDoc* pDoc = (CWorldBuilderDoc*)GetActiveDocument();
+	if (!pDoc || !pDoc->GetHeightMap()) {
+		_snprintf(buf, bufLen, "{\"ok\":false,\"error\":\"no map loaded\"}");
+		return 0;
+	}
+	const NameKeyType markKey = NAMEKEY("toolkitMark");
+	Dict* worldDict = MapObject::getWorldDict();
+
+	char mark[512] = "";
+	if (MF_JsonGetStr(buf, "mark", mark, sizeof(mark)) && mark[0])
+		worldDict->setAsciiString(markKey, AsciiString(mark));
+
+	// Whatever is in the file may be anything: only plain characters go into the answer.
+	Bool exists = FALSE;
+	AsciiString now = worldDict->getAsciiString(markKey, &exists);
+	char safe[512] = "";
+	int n = 0;
+	for (const char* c = now.str(); exists && *c && n < (int)sizeof(safe) - 1; c++)
+		safe[n++] = (*c < ' ' || *c > '~' || *c == '"' || *c == '\\') ? '?' : *c;
+	safe[n] = '\0';
+	_snprintf(buf, bufLen, "{\"ok\":true,\"mark\":\"%s\"}", safe);
+	return 1;
 }
 
 LRESULT CMainFrame::OnWbObjGetProps(WPARAM wParam, LPARAM lParam)
