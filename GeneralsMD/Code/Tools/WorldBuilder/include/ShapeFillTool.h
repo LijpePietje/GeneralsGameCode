@@ -183,7 +183,7 @@ public:
 
 	// Properties (set from options dialog)
 	static void setInnerHeight(Int h)    { m_innerHeight = h; }
-	static void setAutoBlend(Bool b)     { m_autoBlend = b; }
+	static void setAutoBlend(Bool b);
 	static void setBlendInward(Bool b)   { m_blendInward = b; }
 	static void setBorderWidth(Int w)    {
 		m_borderWidth = w;
@@ -243,7 +243,7 @@ public:
 	static void setInnerBlendInward(Bool b)  { m_innerBlendInward = b; }
 
 	static Int  getSelectedId()    { return m_selectedId; }
-	static void setSelectedId(Int id) { m_selectedId = id; }
+	static void setSelectedId(Int id);
 	static void syncSelectedFromPanel();
 	static Bool isPolyDrawing()    { return m_polyDrawing; }
 	static Int  getPolyDraftSize() { return (Int)m_polyDraft.size(); }
@@ -292,6 +292,7 @@ private:
 
 	// Shape list & selection
 	static std::vector<ShapeDef> m_shapes;
+	static std::vector<ShapeDef> m_undoneShapes; // taken away by undo/redo, kept for their settings
 	static Int                   m_nextId;
 	static Int                   m_selectedId;
 	static ShapeDef              m_clipboard;

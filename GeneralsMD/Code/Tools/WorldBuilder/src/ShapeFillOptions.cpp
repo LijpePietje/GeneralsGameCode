@@ -65,7 +65,9 @@ void ShapeFillOptions::OnClickHelp()
 		NULL, NULL, SW_SHOWNORMAL);
 }
 
-void ShapeFillOptions::updateFromTool()
+// TheSuperHackers @refactor Nemellud 27/12/2026 ShapeFillTool: split from updateFromTool() so the
+// list's own selection handler can refresh the settings without rebuilding the list under itself.
+void ShapeFillOptions::updateSettingsFromTool()
 {
 	if (!m_staticThis || m_staticThis->m_updating) return;
 	m_staticThis->m_updating = true;
@@ -111,6 +113,15 @@ void ShapeFillOptions::updateFromTool()
 
 	m_staticThis->refreshModeButtons();
 	m_staticThis->refreshTexButtons();
+
+	m_staticThis->m_updating = false;
+}
+
+void ShapeFillOptions::updateFromTool()
+{
+	if (!m_staticThis || m_staticThis->m_updating) return;
+	updateSettingsFromTool();
+	m_staticThis->m_updating = true;
 
 	// Populate shape + line list
 	CListBox* pList = (CListBox*)m_staticThis->GetDlgItem(IDC_SF_SHAPE_LIST);
@@ -372,6 +383,7 @@ void ShapeFillOptions::OnSelectInnerTex()
 	if (tc == -2) return;
 	ShapeFillTool::setInnerTexClass(tc);
 	refreshTexButtons();
+	syncAndRedraw(); // Apply uses the texture of the shape, not of the panel
 }
 
 void ShapeFillOptions::OnSelectBorderTex()
@@ -380,6 +392,7 @@ void ShapeFillOptions::OnSelectBorderTex()
 	if (tc == -2) return;
 	ShapeFillTool::setBorderTexClass(tc);
 	refreshTexButtons();
+	syncAndRedraw();
 }
 
 // -------------------------------------------------------------------------
@@ -437,7 +450,7 @@ void ShapeFillOptions::OnShapeListSelChanged()
 		ShapeFillTool::setSelectedId(data);
 		ShapeFillTool::setSelectedLineId(-1);
 		ShapeFillTool::setMode(SF_SELECT);
-		refreshModeButtons();
+		updateSettingsFromTool();
 	} else {
 		ShapeFillTool::setSelectedLineId(-(data + 1));
 		ShapeFillTool::setSelectedId(-1);

@@ -36,6 +36,7 @@
 // -------------------------------------------------------------------------
 
 std::vector<ShapeDef> ShapeFillTool::m_shapes;
+std::vector<ShapeDef> ShapeFillTool::m_undoneShapes;
 Int                   ShapeFillTool::m_nextId      = 1;
 Int                   ShapeFillTool::m_selectedId  = -1;
 ShapeDef              ShapeFillTool::m_clipboard;
@@ -111,13 +112,46 @@ ShapeFillSnapshot ShapeFillTool::captureSnapshot()
 	return snap;
 }
 
+static const ShapeDef* findShapeIn(const std::vector<ShapeDef>& shapes, Int id)
+{
+	for (const auto& s : shapes) { if (s.id == id) return &s; }
+	return nullptr;
+}
+
+static void eraseShapeFrom(std::vector<ShapeDef>& shapes, Int id)
+{
+	shapes.erase(
+		std::remove_if(shapes.begin(), shapes.end(),
+			[id](const ShapeDef& s) { return s.id == id; }),
+		shapes.end());
+}
+
 void ShapeFillTool::restoreSnapshot(const ShapeFillSnapshot& snap)
 {
-	m_shapes      = snap.shapes;
+	// TheSuperHackers @bugfix Nemellud 27/12/2026 ShapeFillTool: changing a setting is not an undo
+	// step, so undoing an older move used to put the old settings back as well. The panel hid that by
+	// overwriting the shape on Apply. A shape keeps the settings it has now, also when this step takes
+	// it away and a later one brings it back: undoing and redoing the drawing of a shape loses nothing.
+	std::vector<ShapeDef> shapes = snap.shapes;
+	for (auto& s : shapes) {
+		const ShapeDef* latest = findShape(s.id);
+		if (!latest) latest = findShapeIn(m_undoneShapes, s.id);
+		if (!latest) continue;
+		s.innerHeight    = latest->innerHeight;
+		s.autoBlendOuter = latest->autoBlendOuter;
+		s.borderWidth    = latest->borderWidth;
+		s.innerTexClass  = latest->innerTexClass;
+		s.borderTexClass = latest->borderTexClass;
+		eraseShapeFrom(m_undoneShapes, s.id);
+	}
+	for (const auto& s : m_shapes) {
+		if (!findShapeIn(shapes, s.id)) m_undoneShapes.push_back(s);
+	}
+	m_shapes      = shapes;
 	m_lines       = snap.lines;
-	m_selectedId  = snap.selectedId;
 	m_nextId      = snap.nextId;
 	m_nextLineId  = snap.nextLineId;
+	setSelectedId(snap.selectedId);
 	ShapeFillOptions::updateFromTool();
 	invalidateBothViews();
 }
@@ -218,7 +252,6 @@ void ShapeFillTool::finishPolygon()
 	auto before = captureSnapshot();
 
 	ShapeDef shape;
-	shape.id             = m_nextId++;
 	shape.type           = SHAPE_POLYGON;
 	shape.points         = m_polyDraft;
 	shape.borderWidth    = m_borderWidth;
@@ -227,8 +260,7 @@ void ShapeFillTool::finishPolygon()
 	shape.innerTexClass  = m_innerTexClass;
 	shape.borderTexClass = m_borderTexClass;
 
-	m_shapes.push_back(shape);
-	m_selectedId  = shape.id;
+	addShape(shape);
 	m_polyDrawing = false;
 	m_polyDraft.clear();
 	setMode(SF_SELECT);
@@ -278,11 +310,14 @@ void ShapeFillApplyUndoable::Redo()
 }
 
 // TheSuperHackers @feature Nemellud 25/05/2026 EmbeddedMode: add shape programmatically from pipe
+// TheSuperHackers @refactor Nemellud 27/12/2026 ShapeFillTool: every new shape comes through here.
+// Undoing a drawing gives its id free again, so the new owner must not inherit those settings.
 Int ShapeFillTool::addShape(ShapeDef def)
 {
 	def.id = m_nextId++;
+	eraseShapeFrom(m_undoneShapes, def.id);
 	m_shapes.push_back(def);
-	m_selectedId = def.id;
+	setSelectedId(def.id);
 	return def.id;
 }
 
@@ -296,11 +331,9 @@ void ShapeFillTool::applySelectedShape(CWorldBuilderDoc* pDoc)
 
 	AfxGetApp()->BeginWaitCursor(); // show hourglass while apply is running
 
-	shape->innerHeight    = m_innerHeight;
-	shape->autoBlendOuter = m_autoBlend;
-	shape->borderWidth    = m_borderWidth;
-	shape->innerTexClass  = m_innerTexClass;
-	shape->borderTexClass = m_borderTexClass;
+	// TheSuperHackers @bugfix Nemellud 27/12/2026 ShapeFillTool: apply what the shape holds. The panel
+	// settings used to be copied over it here, so a shape made with its outer blend off got the
+	// panel's blend anyway. Panel changes reach the selected shape when they are made.
 
 	// Modify the live heightmap in-place so partial updateHeightMap (same pointer) works.
 	WorldHeightMapEdit* pHM      = pDoc->GetHeightMap();
@@ -546,13 +579,36 @@ void ShapeFillTool::applySelectedShape(CWorldBuilderDoc* pDoc)
 // Shape management
 // -------------------------------------------------------------------------
 
+// TheSuperHackers @bugfix Nemellud 27/12/2026 ShapeFillTool: selecting a shape loads its settings
+// into the panel. The panel kept the values of the previous shape, and the next change of any single
+// setting copied all of them onto the newly selected one.
+void ShapeFillTool::setSelectedId(Int id)
+{
+	m_selectedId = id;
+	const ShapeDef* shape = findShape(id);
+	if (!shape) return;
+	m_innerHeight    = shape->innerHeight;
+	m_autoBlend      = shape->autoBlendOuter;
+	m_borderWidth    = shape->borderWidth; // not setBorderWidth(), which clears innerPoints
+	m_innerTexClass  = shape->innerTexClass;
+	m_borderTexClass = shape->borderTexClass;
+}
+
+// TheSuperHackers @bugfix Nemellud 27/12/2026 ShapeFillTool: the outer blend belongs to the shape.
+// Only this setter changes it on the selected shape; syncSelectedFromPanel() leaves it alone.
+void ShapeFillTool::setAutoBlend(Bool b)
+{
+	m_autoBlend = b;
+	if (ShapeDef* shape = findShape(m_selectedId))
+		shape->autoBlendOuter = b;
+}
+
 void ShapeFillTool::syncSelectedFromPanel()
 {
 	for (auto& s : m_shapes) {
 		if (s.id == m_selectedId) {
 			s.borderWidth    = m_borderWidth;
 			s.innerHeight    = m_innerHeight;
-			s.autoBlendOuter = m_autoBlend;
 			s.innerTexClass  = m_innerTexClass;
 			s.borderTexClass = m_borderTexClass;
 			break;
@@ -606,7 +662,6 @@ void ShapeFillTool::pasteShape()
 	auto before = captureSnapshot();
 
 	ShapeDef copy    = m_clipboard;
-	copy.id          = m_nextId++;
 	const Int offset = 10; // tiles
 
 	if (copy.type == SHAPE_RECT) {
@@ -619,8 +674,7 @@ void ShapeFillTool::pasteShape()
 	}
 	for (auto& pt : copy.innerPoints) { pt.tx += offset; pt.ty += offset; }
 
-	m_shapes.push_back(copy);
-	m_selectedId = copy.id;
+	addShape(copy);
 
 	if (CWorldBuilderDoc* pDoc = getActiveDoc())
 		pushUndo(pDoc, before);
@@ -786,6 +840,7 @@ static Bool readSessionLine(FILE* f, std::string& out)
 void ShapeFillTool::resetForNewMap()
 {
 	m_shapes.clear();
+	m_undoneShapes.clear();
 	m_lines.clear();
 	m_blobs.clear();
 	m_nextId         = 1;

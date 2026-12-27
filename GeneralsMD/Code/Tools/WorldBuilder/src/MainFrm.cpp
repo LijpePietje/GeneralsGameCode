@@ -2474,16 +2474,9 @@ extern WbPlantGroveReq g_wbPlantGroveReq;
 LRESULT CMainFrame::OnWbSfCreatePipe(WPARAM, LPARAM)
 {
 	const ShapeDef& def = g_wbPipeCreateShape;
-	// TheSuperHackers @bugfix Nemellud 02/08/2026 ShapeFillTool: drop the selection first.
-	// setBorderWidth() below clears innerPoints on whatever shape is currently selected, and
-	// that is still the PREVIOUS one at this point - so creating a second shape from the pipe
-	// silently threw away the hand-edited inner polygon of the first. addShape() re-selects.
-	ShapeFillTool::setSelectedId(-1);
-	// Sync static tool state from the shape def so applySelectedShape uses the correct values
-	ShapeFillTool::setInnerHeight(def.innerHeight);
-	ShapeFillTool::setBorderWidth(def.borderWidth);
-	ShapeFillTool::setInnerTexClass(def.innerTexClass);
-	ShapeFillTool::setBorderTexClass(def.borderTexClass);
+	// TheSuperHackers @bugfix Nemellud 27/12/2026 ShapeFillTool: addShape() selects the new shape and
+	// that loads all its settings into the panel, the outer blend included. Do not go through the
+	// panel setters here: they write to the shape that is still selected, which is the previous one.
 	Int newId = ShapeFillTool::addShape(def);
 	if (g_wbPipeCreateApply) {
 		CWorldBuilderDoc* pDoc = (CWorldBuilderDoc*)GetActiveDocument();

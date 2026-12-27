@@ -208,7 +208,7 @@ void ShapeFillTool::mouseDown(TTrackingMode m, CPoint viewPt, WbView* pView, CWo
 		// Check shape body for move/select
 		Int hitId = hitTestShape(tx, ty);
 		if (hitId >= 0) {
-			m_selectedId     = hitId;
+			setSelectedId(hitId);
 			m_selectedLineId = -1;       // shape geselecteerd → lijn-selectie wissen
 			m_movingShape = true;
 			m_moveStartTx = tx;
@@ -328,7 +328,7 @@ void ShapeFillTool::mouseDown(TTrackingMode m, CPoint viewPt, WbView* pView, CWo
 		// Click on shape body → select it
 		Int hitId = hitTestShape(tx, ty);
 		if (hitId >= 0) {
-			m_selectedId = hitId;
+			setSelectedId(hitId);
 			ShapeFillOptions::updateFromTool();
 		} else {
 			m_selectedId = -1;
@@ -562,7 +562,6 @@ void ShapeFillTool::mouseUp(TTrackingMode m, CPoint viewPt, WbView* pView, CWorl
 		if (tx == m_dragStartTx && ty == m_dragStartTy) return; // too small
 
 		ShapeDef shape;
-		shape.id             = m_nextId++;
 		shape.type           = (m_mode == SF_DRAW_RECT) ? SHAPE_RECT : SHAPE_CIRCLE;
 		shape.borderWidth    = m_borderWidth;
 		shape.innerHeight    = m_innerHeight;
@@ -582,8 +581,7 @@ void ShapeFillTool::mouseUp(TTrackingMode m, CPoint viewPt, WbView* pView, CWorl
 			shape.r = std::max(1, (Int)sqrt((double)(dx*dx + dy*dy)));
 		}
 
-		m_shapes.push_back(shape);
-		m_selectedId = shape.id;
+		addShape(shape);
 		setMode(SF_SELECT);
 		ShapeFillOptions::updateFromTool();
 		invalidateBothViews();

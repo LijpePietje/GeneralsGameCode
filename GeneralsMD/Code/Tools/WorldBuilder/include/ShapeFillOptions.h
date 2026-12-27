@@ -73,6 +73,8 @@ public:
 	static void openTexPicker(Bool inner); // opens native TerrainModal for inner (true) or border tex
 
 private:
+	static void updateSettingsFromTool();
+
 	static ShapeFillOptions* m_staticThis;
 
 	Bool m_updating;
