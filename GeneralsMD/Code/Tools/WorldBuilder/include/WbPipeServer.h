@@ -464,6 +464,9 @@ struct WbCameraGotoReq { float wx, wy, angleDeg; };
 // data of the map (WorldInfo). It says which toolkit version and which builders made the map. A WorldBuilder that
 // does not know the line keeps it when it saves, which a data chunk of our own would not survive.
 #define WM_WB_MAP_MARK          (WM_USER + 230)  // sync: wParam=bufLen, lParam=char* buf (request in, answer out)
+// TheSuperHackers @feature Nemellud 30/12/2026 EmbeddedMode: read or set the weather of the map, normal or snowy
+// (Edit > Map Settings). Snowy makes the game show the snow model of everything that has one.
+#define WM_WB_MAP_WEATHER       (WM_USER + 231)  // sync: wParam=bufLen, lParam=char* buf (request in, answer out)
 // GUID_CONSOLE_DISPLAY_STATE (0 off, 1 on, 2 dimmed), spelled out so no extra library is needed for it.
 static const GUID WB_GUID_CONSOLE_DISPLAY_STATE =
 	{ 0x6fe69556, 0x704a, 0x47a0, { 0x8f, 0x24, 0xc2, 0x8d, 0x93, 0x6f, 0xda, 0x47 } };

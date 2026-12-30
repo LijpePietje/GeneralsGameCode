@@ -159,6 +159,7 @@ BEGIN_MESSAGE_MAP(CMainFrame, CFrameWnd)
 	ON_MESSAGE(WM_WB_GET_SEL_TRIGGER, OnWbGetSelTrigger)
 	ON_MESSAGE(WM_WB_MARK_MODIFIED,   OnWbMarkModified)
 	ON_MESSAGE(WM_WB_MAP_MARK,        OnWbMapMark)
+	ON_MESSAGE(WM_WB_MAP_WEATHER,     OnWbMapWeather)
 	ON_MESSAGE(WM_WB_CLIFF_ADJUST,    OnWbCliffAdjust)
 	ON_MESSAGE(WM_WB_EDITOR_WARNINGS, OnWbEditorWarnings)
 	ON_MESSAGE(WM_WB_GET_TEAMS,       OnWbGetTeams)
@@ -1849,6 +1850,14 @@ LRESULT CMainFrame::OnWbGetObjects(WPARAM wParam, LPARAM lParam)
 			buf[pos++] = ',';
 			pos += writeLightProps(buf + pos, maxLen - pos, pObj);
 		}
+		// TheSuperHackers @feature Nemellud 30/12/2026 EmbeddedMode: an object with a weather of its own says so
+		// (1 normal, 2 snowy); left out when it follows the map, which is nearly always.
+		if (d) {
+			Bool hasWeather = FALSE;
+			const Int objWeather = d->getInt(TheKey_objectWeather, &hasWeather);
+			if (hasWeather && objWeather != 0)
+				pos += _snprintf(buf + pos, maxLen - pos, ",\"weather\":%d", objWeather);
+		}
 		buf[pos++] = '}';
 		buf[pos] = '\0';
 		first = false;
@@ -2193,6 +2202,47 @@ LRESULT CMainFrame::OnWbMapMark(WPARAM wParam, LPARAM lParam)
 		safe[n++] = (*c < ' ' || *c > '~' || *c == '"' || *c == '\\') ? '?' : *c;
 	safe[n] = '\0';
 	_snprintf(buf, bufLen, "{\"ok\":true,\"mark\":\"%s\"}", safe);
+	return 1;
+}
+
+// TheSuperHackers @feature Nemellud 30/12/2026 EmbeddedMode: the weather of the map, see WM_WB_MAP_WEATHER. With
+// "weather" ("normal" or "snowy") in the request it is set, without it only read. It is what the Map Settings
+// dialog sets; saving writes it into the map. Setting what already is so changes nothing.
+LRESULT CMainFrame::OnWbMapWeather(WPARAM wParam, LPARAM lParam)
+{
+	char* buf = (char*)lParam;
+	const int bufLen = (int)wParam;
+	if (!buf || bufLen < 256) return 0;
+
+	CWorldBuilderDoc* pDoc = (CWorldBuilderDoc*)GetActiveDocument();
+	if (!pDoc || !pDoc->GetHeightMap()) {
+		_snprintf(buf, bufLen, "{\"ok\":false,\"error\":\"no map loaded\"}");
+		return 0;
+	}
+
+	char weather[16] = "";
+	if (MF_JsonGetStr(buf, "weather", weather, sizeof(weather))) {
+		const bool snowy = (strcmp(weather, "snowy") == 0);
+		if (!snowy && strcmp(weather, "normal") != 0) {
+			_snprintf(buf, bufLen, "{\"ok\":false,\"error\":\"weather is normal or snowy\"}");
+			return 0;
+		}
+		const Weather wanted = snowy ? WEATHER_SNOWY : WEATHER_NORMAL;
+		if (TheGlobalData->m_weather != wanted) {
+			TheWritableGlobalData->m_weather = wanted;
+			pDoc->SetModifiedFlag(TRUE);
+			pDoc->setNeedAutoSave();
+			WbView3d* pView = CWorldBuilderDoc::GetActive3DView();
+			if (!pView) pView = WbView3d::s_instance;
+			if (pView) {
+				pView->resetRenderObjects();
+				pView->invalObjectInView(nullptr);
+				pView->refreshLightingNow();
+			}
+		}
+	}
+	_snprintf(buf, bufLen, "{\"ok\":true,\"weather\":\"%s\"}",
+	          TheGlobalData->m_weather == WEATHER_SNOWY ? "snowy" : "normal");
 	return 1;
 }
 

@@ -1345,6 +1345,9 @@ BOOL CWorldBuilderDoc::OnNewDocument()
 		TheWritableGlobalData->setTimeOfDay(TIME_OF_DAY_AFTERNOON);
 		GlobalLightOptions::resetLightingToDefaults();
 	}
+	// TheSuperHackers @bugfix Nemellud 30/12/2026 The weather lives there too, so a new map after a snowy one was saved
+	// as a snowy map.
+	TheWritableGlobalData->m_weather = WEATHER_NORMAL;
 
 	REF_PTR_RELEASE(m_heightMap);
 	REF_PTR_RELEASE(m_undoList);
@@ -1657,8 +1660,13 @@ BOOL CWorldBuilderDoc::OnOpenDocument(LPCTSTR lpszPathName)
 	}
 	::SetCurrentDirectory(buf);
 
-	if (!CDocument::OnOpenDocument(lpszPathName))
+	// TheSuperHackers @bugfix Nemellud 30/12/2026 A map that does not say its weather kept that of the previously opened map.
+	const Weather previousWeather = TheGlobalData->m_weather;
+	TheWritableGlobalData->m_weather = WEATHER_NORMAL;
+	if (!CDocument::OnOpenDocument(lpszPathName)) {
+		TheWritableGlobalData->m_weather = previousWeather;
 		return FALSE;
+	}
 
 	Create3DView();
 

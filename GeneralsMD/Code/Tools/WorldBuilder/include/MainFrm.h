@@ -214,6 +214,7 @@ protected:
 	afx_msg LRESULT OnWbGetSelTrigger(WPARAM wParam, LPARAM lParam);
 	afx_msg LRESULT OnWbMarkModified(WPARAM wParam, LPARAM lParam);
 	afx_msg LRESULT OnWbMapMark(WPARAM wParam, LPARAM lParam);
+	afx_msg LRESULT OnWbMapWeather(WPARAM wParam, LPARAM lParam);
 	afx_msg LRESULT OnWbCliffAdjust(WPARAM wParam, LPARAM lParam);
 	afx_msg LRESULT OnWbEditorWarnings(WPARAM wParam, LPARAM lParam);
 	afx_msg LRESULT OnWbGetTeams(WPARAM wParam, LPARAM lParam);
