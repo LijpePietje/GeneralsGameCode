@@ -55,7 +55,8 @@ protected:
 	// Generated message map functions
 	//{{AFX_MSG(LightOptions)
 	virtual BOOL OnInitDialog() override;
-	afx_msg void OnChangeLightEdit();
+	afx_msg void OnChangeLightEdit(UINT nID);
+	afx_msg void OnKillFocusRadiusEdit();
 	//}}AFX_MSG
 	DECLARE_MESSAGE_MAP()
 

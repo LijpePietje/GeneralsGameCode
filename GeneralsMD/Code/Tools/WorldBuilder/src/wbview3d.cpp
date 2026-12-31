@@ -66,7 +66,6 @@
 #include "MainFrm.h"
 #include "W3DDevice/GameClient/WorldHeightMap.h"
 #include "W3DDevice/GameClient/W3DShaderManager.h"
-#include "W3DDevice/GameClient/W3DDynamicLight.h"
 #include "WBHeightMap.h"
 #include "W3DDevice/GameClient/W3DScene.h"
 #include "W3DDevice/Common/W3DConvert.h"
@@ -610,14 +609,6 @@ Int WbView3d::damageEffectsOf(MapObject* pObj, char* buf, Int len)
 	return n;
 }
 
-#define SAMPLE_DYNAMIC_LIGHT	1
-#ifdef SAMPLE_DYNAMIC_LIGHT
-static W3DDynamicLight * theDynamicLight = nullptr;
-static Real theLightXOffset = 0.1f;
-static Real theLightYOffset = 0.07f;
-static Int theFlashCount = 0;
-#endif
-
 // ----------------------------------------------------------------------------
 // Global Variables:
 // ----------------------------------------------------------------------------
@@ -1003,9 +994,6 @@ void WbView3d::shutdownWW3D()
 		REF_PTR_RELEASE(m_drawObject);
 		for (Int i=0; i<MAX_GLOBAL_LIGHTS; i++)
 			REF_PTR_RELEASE(m_globalLight[i]);
-#ifdef SAMPLE_DYNAMIC_LIGHT
-		REF_PTR_RELEASE(theDynamicLight);
-#endif
 		WW3D::Shutdown();
 
 		WWMath::Shutdown();
@@ -1278,6 +1266,8 @@ void WbView3d::setupCamera()
 }
 
 // ----------------------------------------------------------------------------
+// TheSuperHackers @bugfix Nemellud 31/12/2026 WorldBuilder: the yellow sample light is gone. It hung at
+// (211, 363) on every map and lit the ground there, with no light on the map to explain it.
 void WbView3d::init3dScene()
 {
 	// build scene
@@ -1289,22 +1279,6 @@ void WbView3d::init3dScene()
 	REF_PTR_RELEASE(m_heightMapRenderObj);
 
 	m_scene = NEW_REF(SkeletonSceneClass,());
-#ifdef SAMPLE_DYNAMIC_LIGHT
-	REF_PTR_RELEASE(theDynamicLight);
-	theDynamicLight = NEW_REF(W3DDynamicLight, ());
-	Real red = 1;
-	Real green = 1;
-	Real blue = 0;
-	if(red==0 && blue==0 && green==0) {
-		red = green = blue = 1;
-	}
-	theDynamicLight->Set_Ambient( Vector3( red, green, blue ) );
-	theDynamicLight->Set_Diffuse( Vector3( red, green, blue) );
-	theDynamicLight->Set_Position(Vector3(211, 363, 10));
-	theDynamicLight->Set_Far_Attenuation_Range(5, 15);
-	// Note: Don't Add_Render_Object dynamic lights.
-	m_scene->addDynamicLight( theDynamicLight );
-#endif
 	m_overlayScene = NEW_REF(SkeletonSceneClass,());
 	m_baseBuildScene = NEW_REF(SkeletonSceneClass,());
 	m_transparentObjectsScene = NEW_REF(SkeletonSceneClass,());

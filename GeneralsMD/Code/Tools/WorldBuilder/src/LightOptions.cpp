@@ -34,6 +34,7 @@ LightOptions *LightOptions::m_staticThis = nullptr;
 
 
 LightOptions::LightOptions(CWnd* pParent /*=nullptr*/)
+	: m_updating(false)
 {
 	//{{AFX_DATA_INIT(LightOptions)
 		// NOTE: the ClassWizard will add member initialization here
@@ -87,6 +88,7 @@ void LightOptions::updateTheUI()
 	lightAmbientColor.setFromInt(props->getInt(TheKey_lightAmbientColor));
 	lightDiffuseColor.setFromInt(props->getInt(TheKey_lightDiffuseColor));
 
+	m_updating = true;
 	CWnd *pEdit = m_staticThis->GetDlgItem(IDC_RA_EDIT);
 	if (pEdit) {
 		str.Format("%.2f", lightAmbientColor.red);
@@ -112,6 +114,7 @@ void LightOptions::updateTheUI()
 		str.Format("%.2f", lightOuterRadius);
 		pEdit->SetWindowText(str);
 	}
+	m_updating = false;
 }
 
 void LightOptions::update()
@@ -142,73 +145,60 @@ BOOL LightOptions::OnInitDialog()
 
 BEGIN_MESSAGE_MAP(LightOptions, COptionsPanel)
 	//{{AFX_MSG_MAP(LightOptions)
-	ON_EN_CHANGE(IDC_RA_EDIT, OnChangeLightEdit)
-	ON_EN_CHANGE(IDC_GA_EDIT, OnChangeLightEdit)
-	ON_EN_CHANGE(IDC_BA_EDIT, OnChangeLightEdit)
-	ON_EN_CHANGE(IDC_HEIGHT_EDIT, OnChangeLightEdit)
-	ON_EN_CHANGE(IDC_RADIUS_EDIT, OnChangeLightEdit)
+	ON_CONTROL_RANGE(EN_CHANGE, IDC_RA_EDIT, IDC_RA_EDIT, OnChangeLightEdit)
+	ON_CONTROL_RANGE(EN_CHANGE, IDC_GA_EDIT, IDC_GA_EDIT, OnChangeLightEdit)
+	ON_CONTROL_RANGE(EN_CHANGE, IDC_BA_EDIT, IDC_BA_EDIT, OnChangeLightEdit)
+	ON_CONTROL_RANGE(EN_CHANGE, IDC_HEIGHT_EDIT, IDC_HEIGHT_EDIT, OnChangeLightEdit)
+	ON_CONTROL_RANGE(EN_CHANGE, IDC_RADIUS_EDIT, IDC_RADIUS_EDIT, OnChangeLightEdit)
+	ON_EN_KILLFOCUS(IDC_RADIUS_EDIT, OnKillFocusRadiusEdit)
 	//}}AFX_MSG_MAP
 END_MESSAGE_MAP()
 
 
-void LightOptions::OnChangeLightEdit()
+// TheSuperHackers @bugfix Nemellud 31/12/2026 WorldBuilder: selecting a light no longer changes it
+//
+// Filling the fields sends EN_CHANGE as well, so selecting a light wrote it back from the text: colors
+// rounded to two decimals, no diffuse color, and half the outer radius as the inner radius. Now only an
+// edit by the user writes, and only the property of the field that was edited.
+void LightOptions::OnChangeLightEdit(UINT nID)
 {
+	if (m_updating) return;
+
 	MapObject *theMapObj = getSingleSelectedLight();
 	if (!theMapObj) return;
-	if (!theMapObj->isLight()) return;
 
-	Real lightHeightAboveTerrain, lightInnerRadius, lightOuterRadius;
-	RGBColor lightAmbientColor, lightDiffuseColor;
+	CWnd *pEdit = GetDlgItem(nID);
+	if (!pEdit) return;
+
+	CString str;
+	Real value;
+	pEdit->GetWindowText(str);
+	if (1 != sscanf(str, "%f", &value)) return;
 
 	Dict *props = theMapObj->getProperties();
-	lightHeightAboveTerrain = props->getReal(TheKey_lightHeightAboveTerrain);
-	lightInnerRadius = props->getReal(TheKey_lightInnerRadius);
-	lightOuterRadius = props->getReal(TheKey_lightOuterRadius);
-	lightAmbientColor.setFromInt(props->getInt(TheKey_lightAmbientColor));
-	lightDiffuseColor.setFromInt(props->getInt(TheKey_lightDiffuseColor));
-
-	Real clr;
-	char buffer[_MAX_PATH];
-
-	CWnd *pEdit = m_staticThis->GetDlgItem(IDC_RA_EDIT);
-	if (pEdit) {
-		pEdit->GetWindowText(buffer, sizeof(buffer));
-		if (1==sscanf(buffer, "%f", &clr)) lightAmbientColor.red = clr;
+	if (nID == IDC_HEIGHT_EDIT) {
+		props->setReal(TheKey_lightHeightAboveTerrain, value);
+	} else if (nID == IDC_RADIUS_EDIT) {
+		// Also seen while typing: "1" on the way to "115" must not touch the inner radius.
+		if (value <= props->getReal(TheKey_lightInnerRadius)) return;
+		props->setReal(TheKey_lightOuterRadius, value);
+	} else {
+		if (value < 0.0f || value > 1.0f) return;
+		// Replace one channel of the packed color; the other two keep their exact value.
+		const Int shift = (nID == IDC_RA_EDIT) ? 16 : (nID == IDC_GA_EDIT) ? 8 : 0;
+		const Int channel = (Int)(value * 255.0f + 0.5f);
+		const Int color = props->getInt(TheKey_lightAmbientColor);
+		props->setInt(TheKey_lightAmbientColor, (color & ~(0xFF << shift)) | (channel << shift));
 	}
-	pEdit = m_staticThis->GetDlgItem(IDC_GA_EDIT);
-	if (pEdit) {
-		pEdit->GetWindowText(buffer, sizeof(buffer));
-		if (1==sscanf(buffer, "%f", &clr)) lightAmbientColor.green = clr;
-	}
-	pEdit = m_staticThis->GetDlgItem(IDC_BA_EDIT);
-	if (pEdit) {
-		pEdit->GetWindowText(buffer, sizeof(buffer));
-		if (1==sscanf(buffer, "%f", &clr)) lightAmbientColor.blue = clr;
-	}
-	pEdit = m_staticThis->GetDlgItem(IDC_HEIGHT_EDIT);
-	Real r;
-	if (pEdit) {
-		pEdit->GetWindowText(buffer, sizeof(buffer));
-		if (1==sscanf(buffer, "%f", &r)) lightHeightAboveTerrain = r;
-	}
-	pEdit = m_staticThis->GetDlgItem(IDC_RADIUS_EDIT);
-	if (pEdit) {
-		pEdit->GetWindowText(buffer, sizeof(buffer));
-		if (1==sscanf(buffer, "%f", &r)) lightOuterRadius = r;
-	}
-	lightDiffuseColor.red = 0;
-	lightDiffuseColor.green = 0;
-	lightDiffuseColor.blue = 0;
-	lightInnerRadius = lightOuterRadius/2;
-
-	props->setReal(TheKey_lightHeightAboveTerrain, lightHeightAboveTerrain);
-	props->setReal(TheKey_lightInnerRadius, lightInnerRadius);
-	props->setReal(TheKey_lightOuterRadius, lightOuterRadius);
-	props->setInt(TheKey_lightAmbientColor, lightAmbientColor.getAsInt());
-	props->setInt(TheKey_lightDiffuseColor, lightDiffuseColor.getAsInt());
 
 	WbView3d * pView = CWorldBuilderDoc::GetActive3DView();
 	if (pView) {
 		pView->invalObjectInView(theMapObj);
 	}
+}
+
+/// A radius that was refused does not stay in the field: show what the light really has.
+void LightOptions::OnKillFocusRadiusEdit()
+{
+	updateTheUI();
 }
