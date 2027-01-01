@@ -199,6 +199,7 @@ private:
 	Bool										m_showWireframe;
 	Bool										m_ww3dInited;
 	Bool										m_needToLoadRoads;
+	UnsignedInt							m_shoreLineKey;		///< the water that the shoreline tiles were computed for
 	LightClass							*m_globalLight[MAX_GLOBAL_LIGHTS];
 	RenderObjClass						*m_lightFeedbackMesh[MAX_GLOBAL_LIGHTS];
 

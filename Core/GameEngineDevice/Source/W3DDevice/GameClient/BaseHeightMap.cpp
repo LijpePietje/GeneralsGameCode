@@ -1460,7 +1460,12 @@ void BaseHeightMapRenderObjClass::setShoreLineDetail()
 	Int m_mapDY=m_map->getYExtent();
 
 	//Find all shoreline tiles so they can get extra alpha blend
+	// TheSuperHackers @bugfix Nemellud 01/01/2027 Start from an empty list, because removing the tiles one by one is slow,
+	// and refresh the opacity gradient, because it must match the opacity that the tiles were computed with.
+	m_numShoreLineTiles = 0;
 	updateShorelineTiles(0,0,m_mapDX-1,m_mapDY-1,m_map);
+	if (TheWaterTransparency->m_minWaterOpacity != m_currentMinWaterOpacity)
+		initDestAlphaLUT();
 }
 
 /** This is an extra pre-process of shoreline data to make it more efficient for runtime culling.  It is not

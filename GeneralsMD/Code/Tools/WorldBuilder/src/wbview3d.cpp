@@ -85,6 +85,7 @@
 #include "Common/Language.h"
 #include "Common/FileSystem.h"
 #include "Common/PlayerTemplate.h"
+#include "GameLogic/PolygonTrigger.h"
 #include "GameLogic/SidesList.h"
 #include "GameLogic/TerrainLogic.h"
 #include "GameClient/View.h"
@@ -879,6 +880,7 @@ WbView3d::WbView3d() :
 	m_updateCount(0),
 	m_lightSignature(0),
 	m_needToLoadRoads(0),
+	m_shoreLineKey(0),
 	m_timer(0),
 	m_drawObject(nullptr),
 	m_particleRenderObj(nullptr),
@@ -2143,6 +2145,32 @@ void WbView3d::invalObjectInView(MapObject *pMapObjIn)
 
 
 // ----------------------------------------------------------------------------
+// TheSuperHackers @bugfix Nemellud 01/01/2027 The shoreline tiles are computed from the heights, the water transparency
+// and the water areas, but only a height change recomputed them. Opening a map reads its map.ini after that, so the
+// shore kept the transparency of the previously opened map, and a new water area had no soft edge at all.
+// This is a fingerprint of everything but the heights; redraw() recomputes the tiles when it changes.
+static UnsignedInt getShoreLineKey()
+{
+	UnsignedInt key = 2166136261u;	// FNV-1a
+	const auto add = [&key](const void *data, size_t size) {
+		const UnsignedByte *bytes = static_cast<const UnsignedByte *>(data);
+		for (size_t i = 0; i < size; ++i)
+			key = (key ^ bytes[i]) * 16777619u;
+	};
+
+	add(&TheWaterTransparency->m_transparentWaterDepth, sizeof(Real));
+	add(&TheWaterTransparency->m_minWaterOpacity, sizeof(Real));
+	for (const PolygonTrigger *pTrig = PolygonTrigger::getFirstPolygonTrigger(); pTrig; pTrig = pTrig->getNext()) {
+		if (!pTrig->isWaterArea())
+			continue;
+		const Int numPoints = pTrig->getNumPoints();
+		add(&numPoints, sizeof(numPoints));
+		for (Int i = 0; i < numPoints; ++i)
+			add(pTrig->getPoint(i), sizeof(ICoord3D));
+	}
+	return key;
+}
+
 void WbView3d::updateHeightMapInView(WorldHeightMap *htMap, Bool partial, const IRegion2D &partialRange)
 {
 	if (htMap == nullptr)
@@ -2175,6 +2203,7 @@ void WbView3d::updateHeightMapInView(WorldHeightMap *htMap, Bool partial, const 
 				m_heightMapRenderObj->initHeightData(htMap->getDrawWidth(), htMap->getDrawHeight(), htMap, &lightListIt);
 			}
 			m_heightMapRenderObj->updateViewImpassableAreas();
+			m_shoreLineKey = getShoreLineKey();	// initHeightData just computed all shoreline tiles
 		}
 		curTicks = GetTickCount() - curTicks;
 		if (curTicks < 1) curTicks = 1;
@@ -2623,6 +2652,11 @@ void WbView3d::redraw()
 			m_heightMapRenderObj->loadRoadsAndBridges(nullptr,FALSE);
 			m_heightMapRenderObj->worldBuilderUpdateBridgeTowers( m_assetManager, m_scene );
 			m_needToLoadRoads = false;
+		}
+		const UnsignedInt shoreLineKey = getShoreLineKey();
+		if (shoreLineKey != m_shoreLineKey) {
+			m_heightMapRenderObj->setShoreLineDetail();
+			m_shoreLineKey = shoreLineKey;
 		}
 		++m_updateCount;
 		Int curTicks = GetTickCount();
